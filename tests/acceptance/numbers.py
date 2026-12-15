@@ -54,3 +54,8 @@ def strip_accents(s: str) -> str:
 def has_text(text: str, needle: str) -> bool:
     """So khớp chuỗi không phân biệt hoa thường và dấu."""
     return strip_accents(needle).lower() in strip_accents(text).lower()
+
+
+def has_word(text: str, phrase: str) -> bool:
+    """Có nguyên cụm từ `phrase` (phân biệt dấu, không phân biệt hoa thường, ranh giới từ)? 'lạ' không khớp 'là'."""
+    return re.search(r"(?<!\w)" + re.escape(phrase.lower()) + r"(?!\w)", text.lower()) is not None

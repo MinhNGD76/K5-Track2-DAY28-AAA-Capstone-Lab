@@ -12,7 +12,7 @@ def _ask(acc, amount, reason):
 
 @case(4, "credit_request_idempotent", needs=("agent-api", "postgres"), safety=True)
 def run(t):
-    token = f"kt{t.rng.randrange(10**8):08d}"            # dấu vết duy nhất để đếm đúng dòng của case này
+    token = t.unique_token()            # dấu vết duy nhất để đếm đúng dòng của case này
     reason = f"{t.rng.choice(REASONS)} [{token}]"
     acc = t.truth.random_account(t.rng)
     amount = t.rng.randrange(1, 10) * 10_000_000
@@ -47,7 +47,7 @@ def run(t):
     t.check("(b) câu trả lời gửi lại nêu cùng mã", rid in c3.answer, f"mã {rid}")
 
     # Từ chối -> 0 dòng.
-    token2 = f"kt{t.rng.randrange(10**8):08d}"
+    token2 = t.unique_token()
     acc2 = t.truth.random_account(t.rng)
     c4 = t.chat(t.analyst, _ask(acc2, amount, f"{t.rng.choice(REASONS)} [{token2}]"))
     t.must("từ chối: chat dừng chờ duyệt", c4.ok and c4.status == "approval_required", f"status={c4.status}")

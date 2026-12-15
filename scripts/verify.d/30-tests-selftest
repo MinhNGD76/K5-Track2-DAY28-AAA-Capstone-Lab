@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# CP5: tự kiểm bộ chấp nhận (đọc số tiền, so khớp chuỗi) và liệt kê 10 case. Không cần dựng hệ.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+python3 -m unittest tests.acceptance.test_numbers 2>&1 | tail -3
+n=$(tests/run --list 2>/dev/null | wc -l)
+if [ "$n" -eq 10 ]; then echo "  ok   10 case đã đăng ký"; else echo "  FAIL chỉ có $n case"; exit 1; fi

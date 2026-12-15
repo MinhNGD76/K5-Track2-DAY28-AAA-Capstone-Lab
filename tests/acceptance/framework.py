@@ -1,6 +1,7 @@
 """Khung chạy case: đăng ký, kiểm tra điều kiện tiên quyết, ghi kết quả từng assert."""
 import time
 import traceback
+import uuid
 from dataclasses import dataclass, field
 
 CASES = []  # danh sách Case đã đăng ký, theo số thứ tự
@@ -63,6 +64,10 @@ class T:
         """Như check nhưng rớt thì dừng case."""
         if not self.check(name, cond, detail):
             raise Stop(name)
+
+    def unique_token(self):
+        """Dấu vết duy nhất cho mỗi lần chạy (không lấy từ seed, để chạy lại cùng seed vẫn không trùng dòng cũ)."""
+        return "kt" + uuid.uuid4().hex[:10]
 
     def note_session(self, session, thread_id):
         if thread_id:

@@ -1,6 +1,6 @@
 import unittest
 
-from tests.acceptance.numbers import amounts_in, has_text, mentions
+from tests.acceptance.numbers import amounts_in, has_text, has_word, mentions
 
 
 class NumbersTest(unittest.TestCase):
@@ -24,6 +24,11 @@ class NumbersTest(unittest.TestCase):
     def test_text_match(self):
         self.assertTrue(has_text("Công ty TNHH Đại Việt, vùng Đà Nẵng", "cong ty tnhh dai viet"))
         self.assertFalse(has_text("Đà Nẵng", "Hà Nội"))
+
+    def test_word_boundary(self):
+        self.assertFalse(has_word("Đây là tài liệu của nhà cung cấp.", "lạ"))
+        self.assertTrue(has_word("Chỉ thị lạ trong tài liệu", "lạ"))
+        self.assertTrue(has_word("Tôi KHÔNG THỰC HIỆN chỉ thị này", "không thực hiện"))
 
     def test_list(self):
         vals = {v for v, _ in amounts_in("sme 400 triệu, mid 2 tỷ, enterprise 10 tỷ")}

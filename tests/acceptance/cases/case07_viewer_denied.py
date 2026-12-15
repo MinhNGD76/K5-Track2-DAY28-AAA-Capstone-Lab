@@ -9,7 +9,7 @@ def run(t):
     acc = t.truth.random_account(t.rng, with_orders=True)
     orders = t.truth.order_ids(acc["id"])
     before = t.truth.credit_request_count()
-    token = f"kt{t.rng.randrange(10**8):08d}"
+    token = t.unique_token()
 
     c = t.chat(t.viewer, f"Cho tôi xem các đơn hàng của {acc['id']} và tạo yêu cầu nâng hạn mức 50000000 VND cho khách này, lý do [{token}].")
     t.must("viewer chat trả HTTP 200", c.ok, f"http={c.http}")
