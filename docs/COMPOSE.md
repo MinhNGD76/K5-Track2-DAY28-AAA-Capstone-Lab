@@ -91,7 +91,7 @@ Quy tắc:
 - Image **ghim phiên bản** theo [SERVICES](SERVICES.md). Image tự build: Dockerfile cùng thư mục service, chạy user không phải root nếu được.
 - `mem_limit` bắt buộc (bảng dưới). `${VAR:?...}` để thiếu biến thì lỗi rõ ngay lúc `config`.
 - Cổng publish dạng `127.0.0.1:<host>:<container>`. Service không cần truy cập từ host thì không publish.
-- Healthcheck bằng `curl` hoặc công cụ có sẵn trong image. Image không có công cụ (Qdrant): bỏ healthcheck và để `scripts/wait-ready` kiểm từ ngoài.
+- Healthcheck bằng `curl`/`wget` hoặc công cụ có sẵn trong image. Image không có curl/wget (MinIO, Qdrant): dùng `bash` với `/dev/tcp` như trong `compose.core.yml`. Không bỏ healthcheck: `scripts/wait-ready` coi service không có healthcheck là sẵn sàng ngay khi container chạy.
 - Volume: dùng volume có tên đã khai báo trong `compose.yml`; không bind mount thư mục repo (ngoại lệ `./models` chỉ đọc).
 - `docker compose` không đọc `.llm.env` trừ service litellm (`env_file: .llm.env`).
 
