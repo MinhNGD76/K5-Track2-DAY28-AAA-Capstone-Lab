@@ -1,0 +1,8 @@
+boto3==1.40.50
+confluent-kafka==2.12.0
+deltalake==1.2.1
+duckdb==1.4.3
+fastapi==0.121.3
+prometheus-client==0.23.1
+pyarrow==22.0.0
+uvicorn==0.38.0
