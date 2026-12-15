@@ -1,0 +1,9 @@
+# LiteLLM / embedding — 2026-12-15T17:27:45+07:00
+PASS  /health/liveliness -> 200
+PASS  key sai -> 401
+PASS  chat qua llm (llm): Xin chào!
+PASS  embed -> 384 chiều
+chờ 70s để LiteLLM ghi spend theo lô...
+PASS  agent-api: 4 spend log, spend=6.8e-06 USD, max_budget=1.0
+PASS  pipeline: 6 spend log, spend=0.0 USD, max_budget=null
+PASS  /metrics/ có 302 dòng litellm_*

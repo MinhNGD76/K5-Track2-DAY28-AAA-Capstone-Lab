@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Kiểm tiêu chí xong của issue #7 (gọi từ `make verify`, #4) và ghi bằng chứng vào evidence/cp1-litellm.txt
-# (trưởng nhóm gộp vào evidence/cp1-core.txt).
+# (trưởng nhóm gộp vào evidence/cp1-core.txt). Chỉ cần curl/grep/sed (chạy được trên Linux, WSL, Git Bash).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
 URL="${LITELLM_URL:-http://127.0.0.1:28108}"
-KEY="$LITELLM_KEY_AGENT_API"
-EMBED_KEY="$LITELLM_KEY_PIPELINE"
+KEY="${LITELLM_KEY_AGENT_API:?thiếu LITELLM_KEY_AGENT_API trong .env}"
+EMBED_KEY="${LITELLM_KEY_PIPELINE:?thiếu LITELLM_KEY_PIPELINE trong .env}"
 OUT=evidence/cp1-litellm.txt
-fail=0
-check() { if [ "$1" = ok ]; then echo "PASS  $2"; else echo "FAIL  $2"; fail=1; fi; }
+
+# Body gửi qua stdin: tham số dòng lệnh có tiếng Việt bị hỏng mã hóa trên Windows.
+post() { # path key json
+  printf '%s' "$3" | curl -s "$URL$1" -H "Authorization: Bearer $2" -H 'Content-Type: application/json' --data-binary @-
+}
+check() { if [ "$1" = ok ]; then echo "PASS  $2"; else echo "FAIL  $2"; fi; }
 
 {
   echo "# LiteLLM / embedding — $(date -Iseconds)"
@@ -20,23 +24,29 @@ check() { if [ "$1" = ok ]; then echo "PASS  $2"; else echo "FAIL  $2"; fail=1; 
   code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer sk-wrong' "$URL/v1/models")
   [ "$code" = 401 ] && check ok "key sai -> $code" || check no "key sai -> $code (cần 401)"
 
-  reply=$(curl -s "$URL/v1/chat/completions" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-    -d '{"model":"llm","messages":[{"role":"user","content":"Trả lời đúng một từ: xin chào"}],"max_tokens":20}' \
-    | python3 -c 'import json,sys;print(json.load(sys.stdin)["choices"][0]["message"]["content"].strip())' 2>/dev/null)
-  [ -n "$reply" ] && check ok "chat qua llm: $reply" || check no "chat qua llm không trả lời"
+  resp=$(post /v1/chat/completions "$KEY" \
+    '{"model":"llm","messages":[{"role":"user","content":"Trả lời đúng một câu ngắn: xin chào"}],"max_tokens":50}')
+  reply=$(printf '%s' "$resp" | grep -o '"content":"[^"]*"' | head -1 | sed 's/^"content":"//; s/"$//')
+  model=$(printf '%s' "$resp" | grep -o '"model":"[^"]*"' | head -1 | sed 's/^"model":"//; s/"$//')
+  [ -n "$reply" ] && check ok "chat qua llm ($model): $reply" || check no "chat qua llm: ${resp:0:300}"
 
-  dim=$(curl -s "$URL/v1/embeddings" -H "Authorization: Bearer $EMBED_KEY" -H 'Content-Type: application/json' \
-    -d '{"model":"embed","input":["hạn mức tín dụng của khách hàng"]}' \
-    | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["data"][0]["embedding"]))' 2>/dev/null)
-  [ "$dim" = 384 ] && check ok "embed -> $dim chiều" || check no "embed -> '${dim}' chiều (cần 384)"
+  resp=$(post /v1/embeddings "$EMBED_KEY" '{"model":"embed","input":["hạn mức tín dụng của khách hàng"]}')
+  vec=$(printf '%s' "$resp" | grep -o '"embedding":\[[^]]*\]' | head -1)
+  dim=$( [ -n "$vec" ] && printf '%s' "$vec" | tr -cd ',' | wc -c | awk '{print $1+1}' )
+  [ "$dim" = 384 ] && check ok "embed -> $dim chiều" || check no "embed -> '${dim}' chiều (cần 384): ${resp:0:300}"
 
   echo "chờ 70s để LiteLLM ghi spend theo lô..."; sleep 70
-  curl -s "$URL/spend/logs?api_key=$EMBED_KEY" -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
-    | python3 -c 'import json,sys;d=json.load(sys.stdin);print("spend logs embed:",len(d))' 2>/dev/null \
-    | grep -q 'embed: [1-9]' && check ok "embed có ghi spend log" || check no "embed chưa có spend log"
+  for k in "agent-api:$KEY" "pipeline:$EMBED_KEY"; do
+    name=${k%%:*}; info=$(curl -s "$URL/key/info?key=${k#*:}" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+    spend=$(printf '%s' "$info" | grep -o '"spend":[0-9.eE+-]*' | head -1 | cut -d: -f2)
+    budget=$(printf '%s' "$info" | grep -o '"max_budget":[0-9.nul]*' | head -1 | cut -d: -f2)
+    logs=$(curl -s "$URL/spend/logs?api_key=${k#*:}" -H "Authorization: Bearer $LITELLM_MASTER_KEY" | grep -o '"request_id"' | wc -l)
+    [ "${logs:-0}" -gt 0 ] && check ok "$name: $logs spend log, spend=${spend:-?} USD, max_budget=${budget:-?}" \
+                         || check no "$name: chưa có spend log"
+  done
 
   n=$(curl -s "$URL/metrics/" | grep -c '^litellm_')
   [ "${n:-0}" -gt 0 ] && check ok "/metrics/ có $n dòng litellm_*" || check no "/metrics/ không có litellm_*"
 } | tee "$OUT"
 
-grep -q '^FAIL' "$OUT" && exit 1 || exit 0
+! grep -q '^FAIL' "$OUT"

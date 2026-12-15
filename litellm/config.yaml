@@ -30,6 +30,7 @@ model_list:
 litellm_settings:
   drop_params: true
   callbacks: ["prometheus", "langfuse"]   # /metrics/ + trace (LANGFUSE_* trong .env)
+  require_auth_for_metrics_endpoint: false # Prometheus scrape /metrics/ không kèm khóa
   request_timeout: 120
 
 general_settings:
