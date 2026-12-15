@@ -148,8 +148,11 @@ services:
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?chạy scripts/init-env}
       AUTH_DISABLE_SIGNUP: "true"
       HOSTNAME: 0.0.0.0   # Next.js nghe mọi địa chỉ (container nằm trên 2 mạng; healthcheck gọi 127.0.0.1)
+      # Node tự đặt heap theo trần container (1,5 GiB -> 864 MiB) và chết "heap out of memory" sau vài phút có trace
+      # thật. Đặt heap rõ ràng, chừa ~700 MiB cho phần ngoài heap (Next.js, Prisma, buffer).
+      NODE_OPTIONS: --max-old-space-size=1280
     # SERVICES.md gợi ý 3 GiB; hạ còn 1,5 GiB để vừa WSL 12 GiB.
-    mem_limit: 1536m
+    mem_limit: 2g
     ports:
       - "127.0.0.1:28109:3000"
     networks: [obs-net, core-net]

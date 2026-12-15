@@ -106,7 +106,7 @@ Quy tắc:
 | pipeline | 2 GiB | |
 | litellm | 2 GiB | |
 | airflow, airflow-scheduler | 1,2 GiB mỗi cái | SERVICES gợi ý 1,8 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
-| langfuse-web / langfuse-worker | 1,5 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; đo lúc nhàn rỗi ~870 / ~310 MiB |
+| langfuse-web / langfuse-worker | 2 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; đo ~870 / ~310 MiB lúc rảnh, web ~1,03 GiB khi thử tải 10 phút. Web đặt `NODE_OPTIONS=--max-old-space-size=1280`: với trần 1,5 GiB, Node tự giới hạn heap 864 MiB và chết "heap out of memory" sau vài phút có trace thật |
 | kafka | 1,2 GiB | |
 | connect | 1,3 GiB | |
 | postgres, qdrant | 1 GiB mỗi cái | |

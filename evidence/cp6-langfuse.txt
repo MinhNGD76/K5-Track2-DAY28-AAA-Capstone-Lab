@@ -26,4 +26,42 @@ vin-day28-clickhouse-1        252.6MiB / 2GiB
 # Quét log langfuse-web, langfuse-worker, clickhouse, redis tìm giá trị của mọi biến bí mật trong .env
   đã quét 133946 byte; biến bí mật bị lộ: không có
 
-# Chưa có: trace agent-chat có span tool và trace litellm-acompletion (cần agent-api /chat #22 và LiteLLM chạy cùng; kiểm ở #29).
+
+# ---- Lần 2: 2026-12-15 15:15-15:35 UTC, trên main sau #44/#48/#50 (agent-api /chat, LiteLLM /mcp gom 3 MCP server) ----
+# Dựng: core + clickhouse, redis, langfuse-web/worker, litellm(+init), mcp-data/knowledge/actions, sandbox-runner, agent-api.
+
+$ scripts/verify.d/40-langfuse
+  ok   health 200
+  ok   API công khai không khóa -> 401
+  ok   project vin-day28 khởi tạo bằng biến môi trường, khóa trong .env dùng được
+  ok   ingestion nhận trace thử (207)
+  ok   đọc lại được trace thử (worker -> ClickHouse chạy)
+  (mã thoát 0)
+
+$ tests/run --only 1 -v   (chỉ trích phần kiểm sau chạy; bản thân case 1 rớt vì agent-api gửi tên server MCP
+#   dạng mcp-data trong khi LiteLLM #50 dùng mcp_data, nên agent không có tool: lỗi tích hợp, không thuộc Langfuse)
+[PASS] kiểm sau chạy: langfuse_traces
+      ok   trace agent-chat cho session analyst:<thread>
+[PASS] kiểm sau chạy: log_khong_chua_khoa
+
+# Trace trong project vin-day28 sau các lượt /chat thật (API /api/public/traces, từ 15:10 UTC):
+  agent-chat 19 | litellm-acompletion 21 | litellm-list_mcp_tools 10 | litellm-call_mcp_tool 4
+  một trace agent-chat: sessionId=analyst:<thread>, userId=analyst; observation AGENT agent-chat, CHAIN model, GENERATION ChatOpenAI
+
+# Lỗi thật đã gặp: langfuse-web chết "FATAL ERROR: Reached heap limit ... JavaScript heap out of memory" (exit 134),
+# 2 lần trong ~6 phút có trace thật. Nguyên nhân: với mem_limit 1,5 GiB, Node tự đặt heap_size_limit = 864 MiB,
+# trong khi tiến trình dùng ~880 MiB lúc rảnh. Sửa: mem_limit 2g + NODE_OPTIONS=--max-old-space-size=1280
+# (heap_size_limit = 1376 MiB).
+
+# Thử tải 10 phút sau khi sửa: mỗi 5 s 20 trace qua /api/public/ingestion (2 KB input/output), mỗi phút 1 /chat thật.
+  t=0s    1.003GiB / 2GiB restarts=0
+  t=153s  1.03GiB / 2GiB  restarts=0
+  t=331s  1.029GiB / 2GiB restarts=0
+  t=573s  1.024GiB / 2GiB restarts=0
+  KẾT THÚC: restarts=0 OOM=false ingestion_lỗi=0 trace=1980 chat=8; "heap out of memory" trong log: 0
+
+$ docker stats --no-stream
+vin-day28-langfuse-web-1	1.025GiB / 2GiB
+vin-day28-langfuse-worker-1	341.2MiB / 1GiB
+vin-day28-redis-1	16.47MiB / 256MiB
+vin-day28-clickhouse-1	388.1MiB / 2GiB
