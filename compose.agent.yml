@@ -45,11 +45,19 @@ services:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?chạy scripts/init-env}
       SANDBOX_URL: http://sandbox-runner:28117
       LITELLM_API_KEY: ${LITELLM_KEY_AGENT_API:?chạy scripts/init-env}
+      LITELLM_BASE_URL: http://litellm:4000
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?chạy scripts/init-env}
       # Chưa có LiteLLM /mcp (#18): AGENT_MCP_URL=http://mock-mcp:28199/mcp và bật profile mock.
       MCP_URL: ${AGENT_MCP_URL:-http://litellm:4000/mcp/}
+      # Trace: bản lite không có Langfuse -> để trống khóa là tắt trace, agent vẫn chạy.
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:-}
     ports:
       - "127.0.0.1:28101:28101"
     networks: [agents-net, obs-net, sandbox-net]
+    depends_on:
+      postgres: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28101/health', timeout=3)"]
       interval: 10s
