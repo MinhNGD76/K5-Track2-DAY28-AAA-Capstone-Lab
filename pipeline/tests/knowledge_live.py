@@ -1,21 +1,36 @@
 """Read-only preflight inside agent-api. No chat or LLM credentials needed."""
-from smoke_test import call, login
+import re
+
+
+def diagnostic(body):
+    # Only include known service errors. Arbitrary upstream text can contain credentials.
+    detail = str(body.get("detail", "")) if isinstance(body, dict) else ""
+    match = re.search(
+        r"Qdrant chưa có collection `docs`|"
+        r"không gọi được (?:LiteLLM embed|Qdrant): [A-Za-z]+(?:Error|Timeout)|"
+        r"(?:LiteLLM embed|Qdrant) trả HTTP [0-9]{3}|"
+        r"vector embed có [0-9]+ chiều, cần [0-9]+",
+        detail,
+    )
+    if not match:
+        return "check agent-api, LiteLLM /mcp and mcp-knowledge logs"
+    cause = match.group()[:200]
+    if "chưa có collection" in cause:
+        return f"{cause} — check day28_documents/docs_embed"
+    if "embed" in cause:
+        return f"{cause} — check LiteLLM embed and TEI/vLLM readiness"
+    return f"{cause} — check Qdrant connectivity and access"
 
 
 def main():
+    from smoke_test import call, login
+
     token = login("analyst")
 
     def tool(name, **args):
         status, body = call("POST", "/tools/call", {"tool": name, "args": args}, token)
         if status != 200:
-            detail = str(body.get("detail", "")) if isinstance(body, dict) else ""
-            if "chưa có collection" in detail:
-                hint = "check Qdrant collection and day28_documents/docs_embed"
-            elif "embed" in detail.lower():
-                hint = "check LiteLLM embed and TEI/vLLM readiness"
-            else:
-                hint = "check agent-api, LiteLLM /mcp and mcp-knowledge logs"
-            raise RuntimeError(f"{name} HTTP {status}: {hint}")
+            raise RuntimeError(f"{name} HTTP {status}: {diagnostic(body)}")
         return body["result"]
 
     for query, options in [

@@ -26,6 +26,7 @@ def run(with_mcp=False):
     if with_mcp:
         os.environ["JWT_SECRET"] = secrets.token_hex(32)
         # Compose validates all Gateway variables even for direct MCP tests.
+        os.environ["A2A_TOKEN"] = secrets.token_hex(32)
         for key in ("MASTER_KEY", "KEY_AGENT_API", "KEY_RESEARCH", "KEY_PIPELINE", "KEY_MCP_KNOWLEDGE"):
             os.environ["LITELLM_" + key] = "sk-" + secrets.token_hex(16)
         cdc.COMPOSE.extend(["-f", "../compose.gateway.yml", "-f", "../pipeline/tests/mcp.yaml",
