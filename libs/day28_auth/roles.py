@@ -28,28 +28,37 @@ DOC_ROLE_ORDER = ("viewer", "analyst", "admin")
 _DOC_RANK_OF_ROLE = {"viewer": 0, "analyst": 1, "admin": 2, "research": 1}
 
 
+class Forbidden(Exception):
+    """Token hợp lệ nhưng không đủ quyền: role lạ hoặc role không được gọi công cụ (-> 403)."""
+
+
 class UnknownTool(LookupError):
     """Tên công cụ không có trong TOOL_ROLES (agent-api trả 404)."""
 
 
+def is_role(role) -> bool:
+    """True nếu `role` là chuỗi thuộc ROLES. Giá trị sai kiểu (list, dict, số...) -> False, không ném TypeError."""
+    return isinstance(role, str) and role in ROLES
+
+
 def can_call(role: str, tool: str) -> bool:
     """True nếu `role` được gọi `tool`. Công cụ lạ hoặc role lạ -> False."""
-    return role in TOOL_ROLES.get(tool, ())
+    return is_role(role) and isinstance(tool, str) and role in TOOL_ROLES.get(tool, ())
 
 
 def require_tool(role: str, tool: str) -> None:
     """Không trả gì nếu được phép; UnknownTool nếu công cụ lạ; Forbidden nếu thiếu quyền."""
-    from .tokens import Forbidden  # tránh import vòng
-
-    allowed = TOOL_ROLES.get(tool)
+    allowed = TOOL_ROLES.get(tool) if isinstance(tool, str) else None
     if allowed is None:
         raise UnknownTool(tool)
-    if role not in allowed:
+    if not is_role(role) or role not in allowed:
         raise Forbidden(f"role {role!r} không được gọi {tool!r}")
 
 
 def tools_for(role: str) -> frozenset:
     """Tập công cụ `role` được gọi (dùng để lọc danh sách tool đưa cho mô hình)."""
+    if not is_role(role):
+        return frozenset()
     return frozenset(t for t, roles in TOOL_ROLES.items() if role in roles)
 
 
@@ -58,5 +67,5 @@ def doc_roles_for(role: str) -> tuple:
 
     viewer -> ("viewer",); analyst, research -> ("viewer", "analyst"); admin -> cả ba. Role lạ -> ().
     """
-    rank = _DOC_RANK_OF_ROLE.get(role)
+    rank = _DOC_RANK_OF_ROLE.get(role) if is_role(role) else None
     return () if rank is None else DOC_ROLE_ORDER[: rank + 1]

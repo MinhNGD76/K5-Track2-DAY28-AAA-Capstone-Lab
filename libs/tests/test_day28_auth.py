@@ -16,7 +16,7 @@ import jwt as pyjwt
 from day28_auth import (
     ISSUER, RESEARCH_TTL_S, ROLES, TOOL_ROLES, USER_TTL_S,
     Forbidden, InvalidToken, UnknownTool,
-    can_call, doc_roles_for, issue, require_tool, tools_for, verify,
+    can_call, doc_roles_for, is_role, issue, require_tool, tools_for, verify,
 )
 
 SECRET = secrets.token_hex(16)
@@ -79,6 +79,16 @@ class TokenTest(unittest.TestCase):
         with self.assertRaises(Forbidden):
             verify(raw_token(claims(role="superuser")))
 
+    def test_role_wrong_type_forbidden(self):
+        # Chữ ký hợp lệ nhưng role không phải chuỗi: phải ra Forbidden (403), không TypeError (500).
+        for bad in (["admin"], {"r": "admin"}, 1, True):
+            tok = raw_token({**claims(), "role": bad})
+            with self.subTest(role=bad), self.assertRaises(Forbidden):
+                verify(tok)
+        # role = null: PyJWT coi là thiếu claim -> InvalidToken (401), giống trường hợp thiếu role.
+        with self.assertRaises(InvalidToken):
+            verify(raw_token({**claims(), "role": None}))
+
     def test_wrong_signature_rejected(self):
         with self.assertRaises(InvalidToken):
             verify(raw_token(claims(), secret=secrets.token_hex(16)))
@@ -104,6 +114,8 @@ class TokenTest(unittest.TestCase):
             issue("u1", "superuser")
         with self.assertRaises(ValueError):
             issue("", "viewer")
+        with self.assertRaises(ValueError):
+            issue("u1", ["admin"])
 
 
 class RolesTest(unittest.TestCase):
@@ -121,6 +133,18 @@ class RolesTest(unittest.TestCase):
         self.assertFalse(can_call("admin", "drop_database"))
         with self.assertRaises(UnknownTool):
             require_tool("admin", "drop_database")
+
+    def test_role_helpers_wrong_type(self):
+        for bad in (["admin"], {"r": "admin"}, 1, None):
+            with self.subTest(role=bad):
+                self.assertFalse(is_role(bad))
+                self.assertFalse(can_call(bad, "read_crm"))
+                self.assertEqual(tools_for(bad), frozenset())
+                self.assertEqual(doc_roles_for(bad), ())
+                with self.assertRaises(Forbidden):
+                    require_tool(bad, "read_crm")
+        with self.assertRaises(UnknownTool):
+            require_tool("admin", ["read_crm"])
 
     def test_matrix_immutable(self):
         with self.assertRaises(TypeError):

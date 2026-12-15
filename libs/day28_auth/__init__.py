@@ -14,7 +14,6 @@ from .tokens import (
     ISSUER,
     RESEARCH_TTL_S,
     USER_TTL_S,
-    Forbidden,
     InvalidToken,
     issue,
     verify,
@@ -22,10 +21,12 @@ from .tokens import (
 from .roles import (
     DOC_ROLE_ORDER,
     ROLES,
+    Forbidden,
     TOOL_ROLES,
     UnknownTool,
     can_call,
     doc_roles_for,
+    is_role,
     require_tool,
     tools_for,
 )
@@ -35,5 +36,5 @@ __all__ = [
     "InvalidToken", "Forbidden", "UnknownTool",
     "issue", "verify",
     "ROLES", "TOOL_ROLES", "DOC_ROLE_ORDER",
-    "can_call", "require_tool", "tools_for", "doc_roles_for",
+    "is_role", "can_call", "require_tool", "tools_for", "doc_roles_for",
 ]

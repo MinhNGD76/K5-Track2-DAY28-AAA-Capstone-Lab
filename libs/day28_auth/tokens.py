@@ -9,7 +9,7 @@ import time
 
 import jwt as pyjwt
 
-from .roles import ROLES
+from .roles import ROLES, Forbidden, is_role  # noqa: F401  (Forbidden re-export)
 
 ALGORITHM = "HS256"
 ISSUER = "vin-day28"
@@ -25,10 +25,6 @@ class InvalidToken(pyjwt.InvalidTokenError):
     """
 
 
-class Forbidden(Exception):
-    """Token hợp lệ nhưng không đủ quyền: role lạ hoặc role không được gọi công cụ (-> 403)."""
-
-
 def _secret(secret: str | None) -> str:
     value = secret if secret is not None else os.environ.get("JWT_SECRET", "")
     if len(value) < MIN_SECRET_LEN:
@@ -38,7 +34,7 @@ def _secret(secret: str | None) -> str:
 
 def issue(sub: str, role: str, ttl: int | None = None, *, secret: str | None = None) -> str:
     """Ký token HS256. TTL mặc định: 120 s cho role research, 3600 s cho người dùng."""
-    if role not in ROLES:
+    if not is_role(role):
         raise ValueError(f"role {role!r} không thuộc {sorted(ROLES)}")
     if not isinstance(sub, str) or not sub:
         raise ValueError("sub phải là chuỗi khác rỗng")
@@ -71,6 +67,6 @@ def verify(token: str, *, secret: str | None = None) -> dict:
         raise InvalidToken(str(e)) from e
     if not isinstance(claims["sub"], str) or not claims["sub"]:
         raise InvalidToken("sub không hợp lệ")
-    if claims["role"] not in ROLES:
+    if not is_role(claims["role"]):  # role sai kiểu (list, dict...) cũng là Forbidden, không crash 500
         raise Forbidden(f"role {claims['role']!r} không thuộc {sorted(ROLES)}")
     return claims
