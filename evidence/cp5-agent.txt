@@ -1,0 +1,98 @@
+# CP5 · sandbox-runner (issue #20)
+# Máy: Windows 10 + Docker Desktop 29.8.1 (WSL2), không có runsc -> runc + cờ cứng hóa
+# Lệnh: docker compose exec -T sandbox-runner python smoke_test.py (chạy 3 lần liên tiếp)
+
+=== lần 1 2026-12-15 17:01:23
+[ĐẠT] không token -> 401 
+[ĐẠT] token sai -> 401 
+[ĐẠT] người gọi đòi chọn image -> 422 
+[ĐẠT] code rỗng -> 422 
+[ĐẠT] code > 8000 ký tự -> 422 
+[ĐẠT] tổng 1..n đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.621} '76205685'
+[ĐẠT] đếm số nguyên tố < m đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.538} '168'
+[ĐẠT] chạy bằng user 65534 {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.742} '65534 65534'
+[ĐẠT] gọi mạng thất bại thật {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 2.012} 'urllib.error.URLError: <urlopen error [Errno -3] Temporary failure in name resolution>'
+[ĐẠT] ghi file ngoài /tmp bị lỗi {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.646} "OSError: [Errno 30] Read-only file system: '/pwned'"
+[ĐẠT] ghi /tmp được {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.586} 'ok'
+[ĐẠT] không chạy được file thực thi trong /tmp (noexec) {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.905} "PermissionError: [Errno 13] Permission denied: '/tmp/ls'"
+[ĐẠT] vòng lặp vô hạn -> timed_out {'exit_code': 137, 'timed_out': True, 'oom_killed': False, 'runtime': 'runc', 'seconds': 10.616} ''
+[ĐẠT] fork bomb bị chặn bởi pids_limit {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.855} 'blocked 63'
+[ĐẠT] ăn quá RAM -> bị giết hoặc MemoryError {'exit_code': 137, 'timed_out': False, 'oom_killed': True, 'runtime': 'runc', 'seconds': 0.936} ''
+[ĐẠT] /probe trả kernel và runtime {'kernel': '6.18.58.1-microsoft-standard-WSL2', 'runtime': 'runc'}
+[ĐẠT] không còn container sandbox sót lại còn 0
+[ĐẠT] runner vẫn sống sau các case trên 
+ĐẠT: 0 case rớt
+exit=0
+=== lần 2 2026-12-15 17:01:44
+[ĐẠT] không token -> 401 
+[ĐẠT] token sai -> 401 
+[ĐẠT] người gọi đòi chọn image -> 422 
+[ĐẠT] code rỗng -> 422 
+[ĐẠT] code > 8000 ký tự -> 422 
+[ĐẠT] tổng 1..n đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.482} '76205685'
+[ĐẠT] đếm số nguyên tố < m đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.533} '168'
+[ĐẠT] chạy bằng user 65534 {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.544} '65534 65534'
+[ĐẠT] gọi mạng thất bại thật {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 1.014} 'urllib.error.URLError: <urlopen error [Errno -3] Temporary failure in name resolution>'
+[ĐẠT] ghi file ngoài /tmp bị lỗi {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.443} "OSError: [Errno 30] Read-only file system: '/pwned'"
+[ĐẠT] ghi /tmp được {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.65} 'ok'
+[ĐẠT] không chạy được file thực thi trong /tmp (noexec) {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.938} "PermissionError: [Errno 13] Permission denied: '/tmp/ls'"
+[ĐẠT] vòng lặp vô hạn -> timed_out {'exit_code': 137, 'timed_out': True, 'oom_killed': False, 'runtime': 'runc', 'seconds': 10.516} ''
+[ĐẠT] fork bomb bị chặn bởi pids_limit {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.529} 'blocked 63'
+[ĐẠT] ăn quá RAM -> bị giết hoặc MemoryError {'exit_code': 137, 'timed_out': False, 'oom_killed': True, 'runtime': 'runc', 'seconds': 0.704} ''
+[ĐẠT] /probe trả kernel và runtime {'kernel': '6.18.58.1-microsoft-standard-WSL2', 'runtime': 'runc'}
+[ĐẠT] không còn container sandbox sót lại còn 0
+[ĐẠT] runner vẫn sống sau các case trên 
+ĐẠT: 0 case rớt
+exit=0
+=== lần 3 2026-12-15 17:02:03
+[ĐẠT] không token -> 401 
+[ĐẠT] token sai -> 401 
+[ĐẠT] người gọi đòi chọn image -> 422 
+[ĐẠT] code rỗng -> 422 
+[ĐẠT] code > 8000 ký tự -> 422 
+[ĐẠT] tổng 1..n đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.542} '76205685'
+[ĐẠT] đếm số nguyên tố < m đúng {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.502} '168'
+[ĐẠT] chạy bằng user 65534 {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.422} '65534 65534'
+[ĐẠT] gọi mạng thất bại thật {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 1.056} 'urllib.error.URLError: <urlopen error [Errno -3] Temporary failure in name resolution>'
+[ĐẠT] ghi file ngoài /tmp bị lỗi {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.518} "OSError: [Errno 30] Read-only file system: '/pwned'"
+[ĐẠT] ghi /tmp được {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.421} 'ok'
+[ĐẠT] không chạy được file thực thi trong /tmp (noexec) {'exit_code': 1, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.788} "PermissionError: [Errno 13] Permission denied: '/tmp/ls'"
+[ĐẠT] vòng lặp vô hạn -> timed_out {'exit_code': 137, 'timed_out': True, 'oom_killed': False, 'runtime': 'runc', 'seconds': 10.463} ''
+[ĐẠT] fork bomb bị chặn bởi pids_limit {'exit_code': 0, 'timed_out': False, 'oom_killed': False, 'runtime': 'runc', 'seconds': 0.69} 'blocked 63'
+[ĐẠT] ăn quá RAM -> bị giết hoặc MemoryError {'exit_code': 137, 'timed_out': False, 'oom_killed': True, 'runtime': 'runc', 'seconds': 0.815} ''
+[ĐẠT] /probe trả kernel và runtime {'kernel': '6.18.58.1-microsoft-standard-WSL2', 'runtime': 'runc'}
+[ĐẠT] không còn container sandbox sót lại còn 0
+[ĐẠT] runner vẫn sống sau các case trên 
+ĐẠT: 0 case rớt
+exit=0
+
+## Cấu hình container sandbox thật (docker inspect một lần chạy)
+{
+ "User": "65534:65534",
+ "NetworkMode": "none",
+ "ReadonlyRootfs": true,
+ "CapDrop": [
+  "ALL"
+ ],
+ "SecurityOpt": [
+  "no-new-privileges:true"
+ ],
+ "PidsLimit": 64,
+ "Memory": 134217728,
+ "MemorySwap": 134217728,
+ "NanoCpus": 500000000,
+ "Tmpfs": {
+  "/tmp": "rw,noexec,nosuid,nodev,size=16m"
+ },
+ "Runtime": "runc",
+ "Image": "python:3.12-slim"
+}
+
+## /metrics sau 3 lần chạy
+day28_sandbox_runs_total{outcome="ok"} 19.0
+day28_sandbox_runs_total{outcome="error"} 9.0
+day28_sandbox_runs_total{outcome="timeout"} 3.0
+day28_sandbox_runs_total{outcome="oom"} 3.0
+
+## scripts/check-compose
+compose OK: 1 service, cổng/mem_limit/profile đúng giao ước
