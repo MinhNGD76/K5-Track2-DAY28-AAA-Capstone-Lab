@@ -27,3 +27,6 @@ $ docker compose stop qdrant; chờ 85 giây
 $ docker compose start qdrant; chờ 30 giây
   số cảnh báo còn lại của qdrant: 0
   up{job=qdrant} = 1
+
+# Bổ sung sau khi PR #37 (sandbox-runner) merge, 2026-12-15 10:18 UTC
+$ target up: 3/10 (up: prometheus, qdrant, sandbox-runner)
