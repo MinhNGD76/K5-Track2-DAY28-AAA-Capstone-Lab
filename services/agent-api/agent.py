@@ -47,6 +47,8 @@ def credit_params(account_id, requested_vnd, reason) -> tuple[dict | None, str |
     """Kiểm tham số TRƯỚC khi hỏi người duyệt. Trả (tham số chuẩn hóa, None) hoặc (None, lý do sai)."""
     account_id = str(account_id or "").strip()
     reason = str(reason or "").strip()
+    if isinstance(requested_vnd, bool):  # int(True) == 1: không được thành 1 VND
+        return None, "requested_vnd phải là số nguyên VND"
     try:
         amount = int(requested_vnd)
         if amount != float(requested_vnd):
