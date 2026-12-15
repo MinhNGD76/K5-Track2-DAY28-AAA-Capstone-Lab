@@ -1,0 +1,26 @@
+# CP1 (phần lõi: MinIO + Qdrant): đầu ra thật
+# Máy tích hợp: Ryzen 5 5600H, WSL 12 GiB, Docker 28.3.3, 2026-12-15 10:03 UTC
+# Chưa có postgres/kafka/..: các service khác bổ sung khi PR của Data/Gateway/Agent merge.
+
+$ make status
+NAME                     IMAGE                                                   COMMAND                  SERVICE      CREATED          STATUS                      PORTS
+vin-day28-minio-1        ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   "/usr/bin/docker-ent…"   minio        47 seconds ago   Up 46 seconds (healthy)     127.0.0.1:28103->9000/tcp, 127.0.0.1:28104->9001/tcp
+vin-day28-minio-init-1   ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   "bash -c 'set -euo p…"   minio-init   47 seconds ago   Exited (0) 40 seconds ago   
+vin-day28-qdrant-1       qdrant/qdrant:v1.20.3                                   "./entrypoint.sh"        qdrant       47 seconds ago   Up 46 seconds (healthy)     127.0.0.1:28107->6333/tcp
+
+$ make verify
+== scripts/verify.d/00-compose
+compose OK: 3 service, cổng/mem_limit/profile đúng giao ước
+== scripts/verify.d/10-core
+  ok   bucket lake
+  ok   bucket artifacts
+  ok   bucket langfuse
+  ok   qdrant thiếu api-key -> 401
+  ok   qdrant sai api-key -> 401
+  ok   qdrant đúng api-key -> 200
+  ok   cổng 28103/28104/28107 chỉ trên 127.0.0.1
+
+$ docker stats --no-stream
+NAME                 MEM USAGE / LIMIT   CPU %
+vin-day28-qdrant-1   43.98MiB / 1GiB     0.24%
+vin-day28-minio-1    68.15MiB / 800MiB   0.00%

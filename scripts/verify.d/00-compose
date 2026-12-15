@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# CP1: khung compose đúng giao ước (cổng 127.0.0.1, mem_limit, profile).
+exec "$(dirname "$0")/../check-compose"
