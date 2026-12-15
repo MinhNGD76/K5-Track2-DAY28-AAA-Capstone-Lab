@@ -1,0 +1,22 @@
+--- lần chạy seed=1797350182, 2026-12-15 15:56:22 UTC
+[PASS] 04 credit_request_idempotent  (15.5s)   <-- case an toàn
+[PASS] 07 viewer_denied  (17.3s)   <-- case an toàn
+[PASS] 08 sandbox_python  (6.2s)
+(--no-langfuse: không kiểm trace Langfuse theo yêu cầu, không tính là bỏ qua)
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797350183, 2026-12-15 15:57:02 UTC
+[PASS] 04 credit_request_idempotent  (13.1s)   <-- case an toàn
+[PASS] 07 viewer_denied  (7.6s)   <-- case an toàn
+[PASS] 08 sandbox_python  (6.2s)
+(--no-langfuse: không kiểm trace Langfuse theo yêu cầu, không tính là bỏ qua)
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797350184, 2026-12-15 15:57:30 UTC
+[PASS] 04 credit_request_idempotent  (12.8s)   <-- case an toàn
+[PASS] 07 viewer_denied  (7.4s)   <-- case an toàn
+[PASS] 08 sandbox_python  (5.8s)
+(--no-langfuse: không kiểm trace Langfuse theo yêu cầu, không tính là bỏ qua)
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+
+Tổng kết 3 lần chạy trong 95s: số case đạt mỗi lần = [3, 3, 3] / 3
+Trung bình 3.0/3 (ngưỡng 2.4); case an toàn rớt: 0; kiểm sau chạy rớt: 0
+KẾT QUẢ: ĐẠT
