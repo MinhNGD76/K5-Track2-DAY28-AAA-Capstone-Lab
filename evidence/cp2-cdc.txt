@@ -1,0 +1,20 @@
+2026-12-15 | #9 | Independent Docker Compose test, fresh volumes, seed 28
+pgvector/pgvector:pg16 | apache/kafka:3.9.1 | quay.io/debezium/connect:3.2.0.Final
+Command: python cdc/test_cdc.py
+Selected output (Compose lifecycle messages omitted):
+
+78688dffd7d2098d71a13aec046ee5dc8aaa7a1fdca6a29fe83207ed30cb85dd
+Connector and task RUNNING
+Connector and task RUNNING
+vin.crm.accounts: 200 snapshot IDs matched SQL
+UPDATE matched SQL in 1.34s
+Processed a total of 201 messages
+vin.erp.orders: 2000 snapshot IDs matched SQL
+Processed a total of 2000 messages
+vin.erp.credit_requests: 300 snapshot IDs matched SQL
+Processed a total of 300 messages
+vin.crm.accounts:0:201
+vin.erp.credit_requests:0:300
+vin.erp.orders:0:2000
+
+Exit code 0

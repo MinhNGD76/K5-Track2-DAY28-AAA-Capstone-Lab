@@ -1,0 +1,141 @@
+import hmac
+import logging
+import os
+from threading import Lock
+from uuid import uuid4
+
+from fastapi import Depends, Query, FastAPI, HTTPException, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
+from pydantic import BaseModel, Field
+
+from bronze import bronze
+from lake import Lake
+from silver import silver
+from quality import ContractViolation, TABLES, contract
+from publication import MANIFEST, gold, publish, update_metrics
+
+app = FastAPI()
+token = os.environ["PIPELINE_TOKEN"].encode()
+if not token:
+    raise RuntimeError("PIPELINE_TOKEN must be configured")
+lake = Lake()
+writer = Lock()
+steps = Counter("day28_pipeline_steps", "Finished pipeline steps", ("step", "outcome"))
+
+
+class StepRequest(BaseModel):
+    airflow_run_id: str = Field(min_length=1, max_length=512)
+
+
+def authorize(auth: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False))):
+    if not auth or not hmac.compare_digest(token, auth.credentials.encode()):
+        raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate": "Bearer"})
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/metrics")
+def metrics():
+    try:
+        manifest = lake.get(MANIFEST)
+        if manifest:
+            update_metrics(manifest)
+    except Exception:
+        logging.warning("Cannot refresh publication metrics")
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+
+def execute(step, body):
+    name = step.__name__
+    run = str(uuid4())
+    with writer:
+        try:
+            lake.lineage(name, run, body.airflow_run_id, "START", {})
+            result, counts = step(lake)
+            lake.lineage(name, run, body.airflow_run_id, "COMPLETE", counts)
+        except Exception as exc:
+            steps.labels(name, "error").inc()
+            try:
+                lake.lineage(name, run, body.airflow_run_id, "FAIL", {})
+            except Exception:
+                logging.exception("Cannot persist failure lineage")
+            if isinstance(exc, ContractViolation):
+                raise HTTPException(422, detail={"message": "Contract violation", "failed": exc.args[0]}) from None
+            logging.exception("Step %s failed, run %s", name, run)
+            raise HTTPException(500, detail={"step": name, "run_id": run}) from None
+        steps.labels(name, "ok").inc()
+        return result
+
+
+@app.post("/steps/bronze", dependencies=[Depends(authorize)])
+def run_bronze(body: StepRequest):
+    return execute(bronze, body)
+
+
+@app.post("/steps/silver", dependencies=[Depends(authorize)])
+def run_silver(body: StepRequest):
+    return execute(silver, body)
+
+
+@app.post("/steps/contract", dependencies=[Depends(authorize)])
+def check_contract(body: StepRequest):
+    return execute(contract, body)
+
+
+@app.post("/steps/gold", dependencies=[Depends(authorize)])
+def build_gold(body: StepRequest):
+    return execute(gold, body)
+
+
+@app.post("/steps/publish", dependencies=[Depends(authorize)])
+def publish_gold(body: StepRequest):
+    return execute(publish, body)
+
+
+@app.get("/publication", dependencies=[Depends(authorize)])
+def publication():
+    manifest = lake.get(MANIFEST)
+    if manifest is None:
+        raise HTTPException(404, "No published Gold")
+    return manifest
+
+
+@app.get("/facts/{account_id}", dependencies=[Depends(authorize)])
+def facts(account_id: str):
+    version = publication()["gold_version"]
+    rows = lake.delta("gold/account_facts", version).to_pyarrow_table(
+        filters=[("account_id", "=", account_id)]).to_pylist()
+    if not rows:
+        raise HTTPException(404, "Unknown account")
+    return {"gold_version": version, **rows[0]}
+
+
+@app.get("/gold/region_summary", dependencies=[Depends(authorize)])
+def regions():
+    manifest = publication()
+    delta = lake.delta("gold/region_summary", manifest["region_version"])
+    return {"gold_version": manifest["gold_version"], "rows": delta.to_pyarrow_table().to_pylist()}
+
+
+@app.get("/tables", dependencies=[Depends(authorize)])
+def tables():
+    from deltalake.exceptions import TableNotFoundError
+    paths = ["bronze/cdc", *("silver/" + t for t in TABLES), "silver/documents",
+             "gold/account_facts", "gold/region_summary"]
+    result = {}
+    for path in paths:
+        try:
+            delta = lake.delta(path)
+        except TableNotFoundError:
+            continue
+        result[path] = {"version": delta.version(), "rows": delta.to_pyarrow_dataset().count_rows()}
+    return result
+
+
+@app.get("/lineage/events", dependencies=[Depends(authorize)])
+def events(limit: int = Query(20, ge=1, le=100)):
+    return lake.events(limit)

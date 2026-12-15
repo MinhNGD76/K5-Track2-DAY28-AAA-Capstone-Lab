@@ -1,0 +1,13 @@
+2026-12-15 | #12 | Isolated Docker Compose project (PostgreSQL, Kafka, Debezium, MinIO, pipeline)
+Command: python pipeline/tests/run.py
+Selected output (Compose lifecycle omitted):
+
+78688dffd7d2098d71a13aec046ee5dc8aaa7a1fdca6a29fe83207ed30cb85dd
+Connector and task RUNNING
+Snapshot and replay: {'accounts': 200, 'orders': 2000, 'credit_requests': 300}
+insert OK
+update OK
+delete OK
+Quarantine, lineage and metrics OK
+
+Exit code 0

@@ -1,0 +1,23 @@
+# All paths resolve relative to cdc/compose.yaml.
+services:
+  minio:
+    image: bitnamilegacy/minio:2025.7.23
+    environment:
+      MINIO_ROOT_USER: day28admin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/minio/health/live"]
+      interval: 4s
+      retries: 20
+  pipeline:
+    build: ../pipeline
+    mem_limit: 2g
+    environment:
+      MINIO_ROOT_USER: day28admin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28116/health')"]
+      interval: 4s
+      retries: 20

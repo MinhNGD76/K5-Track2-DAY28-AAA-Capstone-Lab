@@ -1,0 +1,31 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: day28-silver
+quality:
+  accounts_present: SELECT CAST(count(*) = 0 AS INT) FROM accounts
+  orders_present: SELECT CAST(count(*) = 0 AS INT) FROM orders
+  requests_present: SELECT CAST(count(*) = 0 AS INT) FROM credit_requests
+  accounts_unique: SELECT count(*) - count(DISTINCT id) FROM accounts
+  orders_unique: SELECT count(*) - count(DISTINCT id) FROM orders
+  requests_unique: SELECT count(*) - count(DISTINCT id) FROM credit_requests
+  requests_idempotent: SELECT count(*) - count(DISTINCT idempotency_key) FROM credit_requests
+  account_required: >
+    SELECT count(*) FROM accounts
+    WHERE nullif(trim(id),'') IS NULL OR nullif(trim(display_name),'') IS NULL
+    OR nullif(trim(region),'') IS NULL OR updated_at IS NULL
+  account_status: SELECT count(*) FROM accounts WHERE status IS NULL OR status NOT IN ('active','paused','pending')
+  segment: SELECT count(*) FROM accounts WHERE segment IS NULL OR segment NOT IN ('sme','mid','enterprise')
+  credit_nonnegative: SELECT count(*) FROM accounts WHERE credit_vnd IS NULL OR credit_vnd < 0
+  segment_cap: >
+    SELECT count(*) FROM accounts WHERE credit_vnd >
+    CASE segment WHEN 'sme' THEN 400000000 WHEN 'mid' THEN 2000000000 WHEN 'enterprise' THEN 10000000000 END
+  order_required: SELECT count(*) FROM orders WHERE nullif(trim(id),'') IS NULL OR updated_at IS NULL
+  order_status: SELECT count(*) FROM orders WHERE status IS NULL OR status NOT IN ('draft','confirmed','paid')
+  order_amount: SELECT count(*) FROM orders WHERE amount_vnd IS NULL OR amount_vnd < 0
+  order_account: SELECT count(*) FROM orders o ANTI JOIN accounts a ON a.id=o.account_id
+  request_required: >
+    SELECT count(*) FROM credit_requests WHERE nullif(trim(id),'') IS NULL OR nullif(trim(reason),'') IS NULL
+    OR nullif(trim(idempotency_key),'') IS NULL OR updated_at IS NULL
+  request_status: SELECT count(*) FROM credit_requests WHERE status IS NULL OR status NOT IN ('submitted','approved','rejected')
+  request_amount: SELECT count(*) FROM credit_requests WHERE requested_vnd IS NULL OR requested_vnd <= 0
+  request_account: SELECT count(*) FROM credit_requests r ANTI JOIN accounts a ON a.id=r.account_id
