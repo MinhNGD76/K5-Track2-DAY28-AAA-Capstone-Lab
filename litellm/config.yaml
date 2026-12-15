@@ -27,6 +27,18 @@ model_list:
       mode: embedding
       output_vector_size: 384
 
+# MCP gateway (issue #18): gom 3 server sau MỘT endpoint /mcp. Tên tool = "<tên server>-<tên tool>".
+mcp_servers:
+  mcp_data:
+    url: http://mcp-data:28112/mcp
+    transport: http
+  mcp_knowledge:
+    url: http://mcp-knowledge:28113/mcp
+    transport: http
+  mcp_actions:
+    url: http://mcp-actions:28114/mcp
+    transport: http
+
 litellm_settings:
   drop_params: true
   callbacks: ["prometheus", "langfuse"]   # /metrics/ + trace (LANGFUSE_* trong .env)

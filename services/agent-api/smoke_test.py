@@ -48,6 +48,21 @@ def main():
         print(f"[{'ĐẠT' if ok else 'RỚT'}] {name} {detail}")
 
     check("/health", call("GET", "/health")[0] == 200)
+
+    from agent import credit_params, idempotency_key  # kiểm tham số trước interrupt (#23), không cần LLM
+    p, err = credit_params("C-1001", 150_000_000, "mở rộng chi nhánh")
+    bad = [credit_params(*a)[1] for a in (("N/A", 0, "x"), ("C-1001", 0, "mở rộng"), ("C-1001", 6_000_000_000, "mở rộng"),
+                                           ("c1001", 1_000_000, "mở rộng"), ("C-1001", 1.5, "mở rộng"), ("C-1001", 1_000_000, " "))]
+    check("credit_params: hợp lệ đi qua, 6 kiểu sai bị chặn", err is None and all(bad), str(bad))
+    # Biên số tiền: bool không được thành 1/0 VND; 1 và đúng 5 tỷ hợp lệ, 0 và 5 tỷ + 1 bị chặn.
+    # Danh sách (không dùng dict): True == 1 và False == 0 sẽ trùng khóa.
+    edge = [(True, False), (False, False), (0, False), (1, True), (5_000_000_000, True), (5_000_000_001, False)]
+    got = [(v, credit_params("C-1001", v, "mở rộng chi nhánh")[1] is None) for v, _ in edge]
+    check("credit_params biên: True/False/0/5 tỷ+1 bị chặn, 1 và 5 tỷ đi qua",
+          [g for _, g in got] == [w for _, w in edge], str([(repr(v), g) for v, g in got]))
+    k1, k2 = idempotency_key("a:t", p), idempotency_key("a:t", dict(p))
+    check("idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do -> khóa khác",
+          k1 == k2 and 8 <= len(k1) <= 80 and k1 != idempotency_key("a:t", {**p, "reason": "khác"}))
     check("login sai mật khẩu -> 401", call("POST", "/auth/login", {"username": "analyst", "password": "sai-mat-khau-123"})[0] == 401)
     check("login user lạ -> 401", call("POST", "/auth/login", {"username": "admin", "password": "x" * 32})[0] == 401)
     analyst, viewer = login("analyst"), login("viewer")
