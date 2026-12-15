@@ -1,0 +1,10 @@
+services:
+  minio:
+    extends: {file: pipeline/tests/stack.yaml, service: minio}
+    environment:
+      MINIO_DEFAULT_BUCKETS: lake
+    networks: [core-net]
+  pipeline:
+    ports: !override ["127.0.0.1:0:28116"]
+  airflow:
+    ports: !override ["127.0.0.1:0:8080"]

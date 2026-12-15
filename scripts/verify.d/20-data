@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Read-only verification. Do not trigger an Airflow run or consume offsets.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+services=$(docker compose config --services)
+if ! grep -qx postgres <<<"$services"; then exit 0; fi
+
+docker compose exec -T postgres psql -XqAt -U postgres -d capstone -v ON_ERROR_STOP=1 <<'SQL'
+DO $$
+BEGIN
+    IF current_setting('wal_level') <> 'logical'
+       OR NOT EXISTS (SELECT FROM pg_extension WHERE extname='vector')
+       OR (SELECT count(*) FROM pg_publication_tables WHERE pubname='day28_publication') <> 3 THEN
+        RAISE EXCEPTION 'Check wal_level, vector and day28_publication';
+    END IF;
+    IF has_table_privilege('agent_app','erp.credit_requests','UPDATE,DELETE')
+       OR NOT has_table_privilege('agent_app','erp.credit_requests','INSERT') THEN
+        RAISE EXCEPTION 'Unexpected agent_app privileges';
+    END IF;
+END $$;
+SELECT 'Postgres OK: accounts=' || (SELECT count(*) FROM crm.accounts)
+       || ', orders=' || (SELECT count(*) FROM erp.orders)
+       || ', credit_requests=' || (SELECT count(*) FROM erp.credit_requests);
+SQL
+
+if ! grep -qx pipeline <<<"$services"; then exit 0; fi
+docker compose exec -T pipeline python - <<'PY'
+import json
+import os
+import time
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+for attempt in range(30):
+    try:
+        with urlopen("http://connect:8083/connectors/day28-postgres/status", timeout=5) as response:
+            status = json.load(response)
+        states = [status["connector"]["state"]] + [t["state"] for t in status["tasks"]]
+        if states == ["RUNNING", "RUNNING"]:
+            break
+        if "FAILED" in states:
+            raise SystemExit("CDC connector or task failed")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    time.sleep(2)
+else:
+    raise SystemExit("CDC not ready after 30 attempts")
+print("CDC OK: connector and task RUNNING")
+with urlopen("http://localhost:28116/health", timeout=5) as response:
+    assert json.load(response)["status"] == "ok"
+headers = {"Authorization": "Bearer " + os.environ["PIPELINE_TOKEN"]}
+with urlopen(Request("http://localhost:28116/tables", headers=headers), timeout=30) as response:
+    tables = json.load(response)
+print("Pipeline OK:", len(tables), "Delta tables")
+PY
