@@ -47,7 +47,16 @@ docker compose exec -T agent-api python - < pipeline/tests/knowledge_live.py
 
 ### Khi nào nên rút gọn câu hỏi?
 
-MCP Knowledge cho phép tới 1.000 ký tự, nhưng MiniLM trong cấu hình của nhóm chỉ nhận 128 token. Trong [lần đo với vLLM ở #65](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/pull/65#pullrequestreview-6356055029), câu hỏi tiếng Việt dài **khoảng 480 ký tự** đã gần chạm giới hạn này. Số token thay đổi theo nội dung. Khi lấy 480 ký tự đầu của từng trường `content` đủ dài trong `data/documents/policies.json`, tokenizer MiniLM đếm được từ 113 đến 152 token trên 8 mẫu, tính cả token đặc biệt.
+MCP Knowledge cho phép tới 1.000 ký tự, nhưng [MiniLM trong cấu hình của nhóm chỉ nhận 128 token](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/pull/65#pullrequestreview-6356055029). Câu hỏi tiếng Việt dài **khoảng 480 ký tự đã có thể vượt giới hạn**. Nếu gặp lỗi, thử rút gọn còn khoảng 350 ký tự. Số token phụ thuộc vào nội dung nên mốc này chỉ mang tính tham khảo.
+
+Nhóm lấy phần đầu của từng trường `content` đủ dài trong `data/documents/policies.json` và đếm bằng tokenizer MiniLM, giữ cả token đặc biệt và tắt cắt ngắn tự động.
+
+| Số ký tự đầu mỗi mẫu | Số token | Số mẫu vượt 128 token |
+|---|---|---|
+| 350 | 76–127 | 0/21 |
+| 400 | 91–141 | 2/16 |
+| 450 | 105–146 | 2/11 |
+| 480 | 113–152 | 4/8 |
 
 ### Kiểm tra embedding khi dịch vụ khởi động lại liên tục
 
