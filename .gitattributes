@@ -1,0 +1,16 @@
+# Luôn dùng LF trong repo và khi checkout (CRLF làm hỏng entrypoint của container trên Windows)
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Makefile text eol=lf
+Dockerfile* text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.parquet binary

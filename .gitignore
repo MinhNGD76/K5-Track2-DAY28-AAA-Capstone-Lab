@@ -1,12 +1,21 @@
+# Bí mật: không bao giờ commit
 .env
+.env.*
+!.env.example
 .openrouter.env
 .llm.env
 *.env
 *.pem
 *.key
+
+# Dữ liệu và mô hình sinh ra khi chạy
+models/
 volumes/
 .work/
+
+# Python
 __pycache__/
 *.pyc
 .venv/
+
 .DS_Store

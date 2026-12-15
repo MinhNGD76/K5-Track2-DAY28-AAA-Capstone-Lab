@@ -1,0 +1,34 @@
+# Override cho máy yếu (Docker <= 8 GiB). Dùng thêm vào COMPOSE_FILE, và bật profile `lite` thay cho `full`:
+#   COMPOSE_FILE=compose.yml:compose.core.yml:compose.data.yml:compose.gateway.yml:compose.agent.yml:compose.observability.yml:compose.dev-lite.yml
+#   COMPOSE_PROFILES=core,data,agents,observability,lite
+# Service nặng (airflow, clickhouse, redis, langfuse-*, vllm-embedding) chỉ nằm trong profile `full` nên tự vắng mặt.
+# Data gọi `curl /steps/...` của pipeline thay cho Airflow. Bản chấm vẫn chạy compose đầy đủ.
+#
+# Mỗi người tự thêm vào file này phần hạ cấu hình cho service của mình (ví dụ mem_limit thấp hơn) trong PR của mình.
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  # Thay vllm-embedding: cùng alias mạng, cùng cổng 8000, cùng 384 chiều => cấu hình LiteLLM không đổi.
+  # Mô hình lấy từ ./models (do `make models` tải), chạy offline.
+  tei-embedding:
+    <<: *service-defaults
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8.3
+    profiles: [lite]
+    command: ["--model-id", "/models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}", "--port", "8000"]
+    volumes:
+      - ./models:/models:ro
+    mem_limit: 1g
+    networks:
+      models:
+        aliases: [vllm-embedding]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
