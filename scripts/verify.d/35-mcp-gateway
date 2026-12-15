@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Kiểm LiteLLM /mcp (issue #18): một endpoint gom 3 MCP server. Key agent-api thấy đủ 8 tool, key research chỉ thấy
+# mcp_knowledge, key khác không thấy gì; JWT viewer đi qua LiteLLM vẫn bị MCP từ chối read_erp/create_credit_request;
+# JWT giả hoặc thiếu JWT bị chính MCP server từ chối. Client MCP thật chạy trong container mcp-data (có sẵn thư viện).
+# Ghi phần "mcp-gateway" của evidence/cp4-gateway.txt, giữ nguyên phần của service khác.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp4-gateway.txt
+
+for s in litellm mcp-data mcp-knowledge mcp-actions; do
+  if [ -z "$(docker compose ps --status running -q "$s" 2>/dev/null)" ]; then
+    echo "  ($s chưa chạy, bỏ qua)"; exit 0
+  fi
+done
+env_val() { grep -m1 "^$1=" .env | cut -d= -f2-; }
+
+result=$(docker compose exec -T \
+  -e KEY_AGENT="$(env_val LITELLM_KEY_AGENT_API)" \
+  -e KEY_RESEARCH="$(env_val LITELLM_KEY_RESEARCH)" \
+  -e KEY_PIPELINE="$(env_val LITELLM_KEY_PIPELINE)" \
+  mcp-data python - < litellm/mcp_selftest.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+section=$'## mcp-gateway\n'"$result"$'\n## end mcp-gateway'
+if [ -f "$OUT" ] && grep -q '^## mcp-gateway$' "$OUT"; then
+  awk -v s="$section" '/^## mcp-gateway$/{print s; skip=1; next} /^## end mcp-gateway$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc
