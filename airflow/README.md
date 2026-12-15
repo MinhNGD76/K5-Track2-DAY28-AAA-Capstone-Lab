@@ -33,6 +33,20 @@ DAG tài liệu cần các endpoint của #15. Nếu triển khai trước Gatew
 
 ## Kiểm thử riêng, không dùng DB chung
 
+### Chạy DAG tài liệu với API thật (#15)
+
+Chạy trên project thử nghiệm đã có bốn endpoint `docs_*`, 48 tài liệu nguồn, Postgres với metadata Airflow đã migrate, MinIO có bucket `lake`, pipeline, Qdrant và LiteLLM đã đăng ký khóa cho alias `embed`. Không cần gọi mô hình chat. Dừng lịch tự động của DAG tài liệu trong project thử nghiệm để không có lượt chạy xen giữa. Bài kiểm này cập nhật dữ liệu của project, kể cả xóa các point không còn trong nguồn.
+
+Từ gốc repo, dùng Bash để chạy hai lượt liên tiếp bằng image scheduler với cấu hình của project.
+
+```bash
+docker compose --profile full run --rm --no-deps -T airflow-scheduler python - < airflow/tests/documents_live.py
+```
+
+Mỗi lượt phải có bốn task thành công. Test đối chiếu các cặp sự kiện OpenLineage theo mã lượt chạy Airflow và mã bước của pipeline. Khi nguồn không đổi, bước `docs_embed` của lượt hai phải ghi 0 point. Để kiểm tra thêm nội dung và quyền truy cập, chạy `pipeline/tests/docs_check.py` theo hướng dẫn của #15.
+
+### Chạy bộ test Data với phản hồi mô phỏng cho DAG tài liệu
+
 Dùng Docker Compose hỗ trợ `!override` (2.24.4+) và Python 3.12+. Chạy từ gốc repo.
 
 ```bash

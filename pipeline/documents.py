@@ -77,6 +77,16 @@ def docs_bronze(lake):
         rev = revision(doc)
         if known.get(doc_id) != (rev, False):
             rows.append({**{f: doc.get(f) for f in FIELDS}, "revision": rev, "deleted": False, "ingested_at": now})
+    # Silver keeps one revision per ID, so duplicates in one source snapshot
+    # must be rejected before the append, even when a revision is unchanged.
+    duplicates = len(docs) - len(present)
+    if duplicates:
+        failed = {"documents_unique": duplicates}
+        report = {"step": "docs_bronze", "source_documents": len(docs), "failed": failed}
+        report_id = str(uuid4())
+        lake.put(f"contracts/docs-{report_id}.json", report)
+        lake.put(f"quarantine/contract/docs-{report_id}.json", report)
+        raise ContractViolation(failed)
     for doc_id, (rev, deleted) in known.items():
         if doc_id not in present and not deleted:
             rows.append({"id": doc_id, "title": None, "category": None, "min_role": None, "content": None,

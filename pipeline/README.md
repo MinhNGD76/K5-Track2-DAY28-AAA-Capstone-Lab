@@ -52,6 +52,8 @@ Khi `query_gold` chọn `account_facts` và bỏ trống `account_id`, đọc t�
 
 Compose cấp file của #10 tại `/app/data/documents/policies.json` trong pipeline ở chế độ chỉ đọc. Sau khi tạo view DuckDB `documents` có năm cột `id, title, category, min_role, content`, gọi `quality.evaluate(db, "documents")` để lấy số vi phạm của 7 quy tắc, gồm định dạng mã và đối chiếu nhóm trong mã với `category`. Các bước `docs_*` thuộc #15, trong đó `docs_contract` xử lý kết quả trước khi embed.
 
+Trong cùng một file nguồn, mỗi mã tài liệu chỉ được xuất hiện một lần. Nếu trùng mã, `docs_bronze` trả HTTP 422 với `documents_unique`, lưu báo cáo trong `contracts/` và `quarantine/contract/` trước khi ghi Delta. Sửa file nguồn rồi chạy lại DAG. Một mã đã xuất hiện ở lượt trước vẫn có thể được cập nhật bình thường.
+
 Chạy riêng test với 48 tài liệu và bản sao có lỗi bằng Bash tại gốc repo.
 
 ```bash

@@ -1,0 +1,35 @@
+2026-12-15 | Data | Kiểm thử tích hợp trước khi merge
+
+Project Docker Compose riêng, không dùng DB chung. Bản thử ghép #49 và
+PR #51 (98ae61c, cùng mã pipeline với bdf1368). Dùng Postgres, MinIO,
+Airflow LocalExecutor, LiteLLM, TEI paraphrase-multilingual-MiniLM-L12-v2
+và Qdrant thật. Không chạy mô hình chat. Gọi trực tiếp bốn endpoint qua
+DAG với dag.test(), không kiểm tra lịch tự kích hoạt của scheduler.
+
+airflow/tests/documents_live.py
+Documents run 1: 4 tasks OK, lineage OK, Qdrant upserts=48
+Documents run 2: 4 tasks OK, lineage OK, Qdrant upserts=0
+
+pipeline/tests/docs_check.py (PR #51) — 15/15 PASS
+- 48 điểm, 384 chiều, Cosine. Lọc theo quyền viewer, analyst, admin.
+- Sửa 1 và xóa 1 tài liệu, chỉ embed lại 1 và xóa 1 điểm, còn 47.
+- Sai nhóm và vai trò bị chặn trước embed. Khôi phục nguồn về 48 điểm.
+
+Kiểm tra bổ sung ngoài 15 mẫu — chưa đạt trên PR #51
+Trong thư mục Delta riêng, nối bản sao tài liệu đầu với content khác vào
+cùng file JSON. Gọi lần lượt docs_bronze, docs_silver và docs_contract.
+Bronze nhận 49 dòng, Silver còn 48, contract trả ok=True với 7 quy tắc.
+Hai dòng cùng mã có cùng ingested_at. Cần phát hiện mã trùng trong một
+lần nhập trước khi chọn bản mới nhất theo id.
+
+Sau khi sửa docs_bronze, chạy python pipeline/tests/run.py --mcp trên
+main 82771f9 kèm bản sửa. Hai mẫu trùng mã (cùng nội dung và khác
+nội dung) đều bị cách ly. Không đổi phiên bản Bronze hay checkpoint
+duyệt Silver. Nạp lại nguồn hợp lệ không ghi thêm dòng.
+Documents OK: duplicate IDs rejected, Bronze and approval unchanged
+MCP Data 17/17 PASS, MCP Actions 21/21 PASS.
+
+Gateway #18 — litellm/mcp_selftest.py đạt 13/13.
+Client từ PR #52 (90fddfe) — mcp_real_test.py đạt 6/6 qua LiteLLM /mcp.
+Viewer bị chặn, analyst ghi 1 dòng submitted. Gửi lại cùng khóa trả cùng
+mã và không sinh dòng thứ hai. Đây là kiểm tra client MCP, không gọi /chat.

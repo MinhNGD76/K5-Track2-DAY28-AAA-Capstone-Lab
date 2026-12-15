@@ -19,7 +19,7 @@ Ngày rà soát 15/12/2026 · GitHub `NhMinh-2610` · Nhánh `NguyenNhatMinh`
 
 - Data dùng `compose.data.yml` và `scripts/verify.d/20-data`. Trên volume mới chỉ cần chạy init của Postgres một lần.
 - Gold tính cả đơn `confirmed` và `paid` cho số đơn và `confirmed_total_vnd`. Gateway dùng cùng định nghĩa cho #16 theo [API đọc](../pipeline/README.md).
-- DAG tài liệu đã kiểm tra thứ tự HTTP bằng phản hồi mô phỏng. Gateway triển khai bốn endpoint và Qdrant ở #15, dùng 48 tài liệu đã merge từ #10.
+- Đã thử DAG tài liệu với bốn endpoint thật của PR #51 trong project riêng, dùng 48 tài liệu từ #10. Xem [kết quả tích hợp](../evidence/cp3-data-documents.txt) và [cách chạy lại](../airflow/README.md). Bronze kiểm tra trùng mã trong cùng file trước khi Silver chọn bản mới nhất.
 
 ## Checklist triển khai và nghiệm thu
 
@@ -54,7 +54,8 @@ Ngày rà soát 15/12/2026 · GitHub `NhMinh-2610` · Nhánh `NguyenNhatMinh`
 - [x] Dùng Airflow 2.11.1 Python 3.11, LocalExecutor, DB airflow, webserver 28102 và scheduler. DAG chỉ gọi HTTP, đặt `max_active_runs=1`, retry hai lần cho lỗi tạm thời.
 - [x] Mỗi phút chạy `cdc_to_bronze → bronze_to_silver → contract_check → silver_to_gold → publish`. ShortCircuit khi không đổi. Với 422, fail ngay và kiểm tra `silver_to_gold` ở trạng thái `upstream_failed`.
 - [x] Mỗi 10 phút chạy `docs_bronze → docs_silver → docs_contract → docs_embed`.
-- [ ] Kiểm tra DAG tài liệu với endpoint thật cùng Gateway khi #15 sẵn sàng.
+- [x] Kiểm tra hai lượt DAG tài liệu với endpoint thật của PR #51, LiteLLM, TEI và Qdrant.
+- [x] Kiểm tra nguồn trùng mã cùng nội dung và khác nội dung. Cả hai bị chặn trước khi ghi Bronze.
 
 ## Kiểm thử trước khi bàn giao
 

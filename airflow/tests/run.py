@@ -34,7 +34,8 @@ def dag(case):
 def main():
     for key in ("PG_ADMIN_PASSWORD", "CDC_PASSWORD", "INGEST_DB_PASSWORD", "APP_DB_PASSWORD",
                 "AIRFLOW_DB_PASSWORD", "LITELLM_DB_PASSWORD", "LANGFUSE_DB_PASSWORD",
-                "AGENT_DB_PASSWORD", "MINIO_ROOT_PASSWORD", "PIPELINE_TOKEN"):
+                "AGENT_DB_PASSWORD", "MINIO_ROOT_PASSWORD", "PIPELINE_TOKEN",
+                "QDRANT_API_KEY", "LITELLM_KEY_PIPELINE"):
         os.environ[key] = secrets.token_hex(20)
     os.environ["MINIO_ROOT_USER"] = "day28admin"
     os.environ["CDC_HOST_PORT"] = "0"
