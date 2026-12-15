@@ -64,13 +64,14 @@ def credit_params(account_id, requested_vnd, reason) -> tuple[dict | None, str |
     return {"account_id": account_id, "requested_vnd": amount, "reason": reason}, None
 
 
-def idempotency_key(thread_key: str, p: dict) -> str:
-    """Ổn định theo Ý ĐỊNH (thread + tham số), không theo lần gọi: gửi lại cùng yêu cầu -> cùng khóa -> cùng R-..."""
-    raw = "|".join([thread_key, p["account_id"], str(p["requested_vnd"]), p["reason"]])
+def idempotency_key(owner: str, p: dict) -> str:
+    """Ổn định theo Ý ĐỊNH (người gửi + tham số), không theo lần gọi hay cuộc hội thoại: cùng người gửi lại đúng
+    yêu cầu, kể cả ở thread mới (case 4 của bộ chấp nhận), -> cùng khóa -> cùng R-..."""
+    raw = "|".join([owner, p["account_id"], str(p["requested_vnd"]), p["reason"]])
     return "ck-" + hashlib.sha256(raw.encode()).hexdigest()[:40]
 
 
-def credit_tool(thread_key: str, call) -> StructuredTool:
+def credit_tool(owner: str, call) -> StructuredTool:
     async def run(account_id=None, requested_vnd=None, reason=None):
         p, error = credit_params(account_id, requested_vnd, reason)
         if error:
@@ -83,7 +84,7 @@ def credit_tool(thread_key: str, call) -> StructuredTool:
         })
         if not (isinstance(decision, dict) and decision.get("approved") is True):
             return "Người duyệt đã TỪ CHỐI yêu cầu. Không ghi gì vào ERP."
-        return await call("create_credit_request", {**p, "idempotency_key": idempotency_key(thread_key, p)})
+        return await call("create_credit_request", {**p, "idempotency_key": idempotency_key(owner, p)})
 
     return StructuredTool(name="create_credit_request", description=CREDIT_DESCRIPTION, args_schema=CREDIT_SCHEMA, coroutine=run)
 
@@ -109,7 +110,7 @@ def _stub(name: str, description: str, message_fn) -> StructuredTool:
     return StructuredTool(name=name, description=description, args_schema={"type": "object", "properties": {}}, coroutine=run)
 
 
-def build_tools(claims: dict, mcp_tools: dict, call, deny, thread_key: str) -> tuple[list, set]:
+def build_tools(claims: dict, mcp_tools: dict, call, deny) -> tuple[list, set]:
     """Trả (tools, tên tool bị từ chối theo vai trò). Tool bị cấm vẫn có mặt để mô hình biết lý do, không crash.
 
     call(name, args) gọi tool thật và trả chuỗi lỗi thay vì ném exception (mô hình báo lỗi thật cho người dùng)."""
@@ -122,7 +123,7 @@ def build_tools(claims: dict, mcp_tools: dict, call, deny, thread_key: str) -> t
             tools.append(_stub(name, description, lambda n=name: deny(n, role)))
             blocked.add(name)
         elif name == "create_credit_request":
-            tools.append(credit_tool(thread_key, call))
+            tools.append(credit_tool(claims["sub"], call))
         elif name in NOT_YET:
             tools.append(_stub(name, description, lambda n=name: NOT_YET[n]))
         elif name == "run_python":

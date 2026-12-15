@@ -181,7 +181,7 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
             available = await mcp_tools(claims)
         except Exception as e:
             raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
-        tools, denied = build_tools(claims, available, call, deny, key)
+        tools, denied = build_tools(claims, available, call, deny)
         agent = build_agent(claims, tools, app.state.saver)
         cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
         snap = await agent.aget_state(cfg)
