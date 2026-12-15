@@ -91,7 +91,7 @@ Quy tắc:
 - Image **ghim phiên bản** theo [SERVICES](SERVICES.md). Image tự build: Dockerfile cùng thư mục service, chạy user không phải root nếu được.
 - `mem_limit` bắt buộc (bảng dưới). `${VAR:?...}` để thiếu biến thì lỗi rõ ngay lúc `config`.
 - Cổng publish dạng `127.0.0.1:<host>:<container>`. Service không cần truy cập từ host thì không publish.
-- Healthcheck bằng `curl` hoặc công cụ có sẵn trong image. Image không có công cụ (Qdrant): bỏ healthcheck và để `scripts/wait-ready` kiểm từ ngoài.
+- Healthcheck bằng `curl`/`wget` hoặc công cụ có sẵn trong image. Image không có curl/wget (MinIO, Qdrant): dùng `bash` với `/dev/tcp` như trong `compose.core.yml`. Không bỏ healthcheck: `scripts/wait-ready` coi service không có healthcheck là sẵn sàng ngay khi container chạy.
 - Volume: dùng volume có tên đã khai báo trong `compose.yml`; không bind mount thư mục repo (ngoại lệ `./models` chỉ đọc).
 - `docker compose` không đọc `.llm.env` trừ service litellm (`env_file: .llm.env`).
 
@@ -102,20 +102,24 @@ Quy tắc:
 | Service | Trần | Ghi chú |
 |---|---|---|
 | vllm-embedding | 4 GiB | đo ~3,5 GiB trên CPU, service lớn nhất. Có thể dùng bản CUDA (`compose.gpu.yml`, làm sau khi Gateway xong #7) để đỡ ~3 GiB RAM host |
-| clickhouse | 2 GiB | SERVICES gợi ý 3 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
+| clickhouse | 2 GiB | SERVICES gợi ý 3 GiB, hạ để vừa 12 GiB, kèm cấu hình bộ nhớ thấp `observability/clickhouse/`; đo lúc nhàn rỗi ~250 MiB |
 | pipeline | 2 GiB | |
 | litellm | 2 GiB | |
 | airflow, airflow-scheduler | 1,2 GiB mỗi cái | SERVICES gợi ý 1,8 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
-| langfuse-web / langfuse-worker | 1,5 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
+| langfuse-web / langfuse-worker | 2 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; đo ~870 / ~310 MiB lúc rảnh, web ~1,03 GiB khi thử tải 10 phút. Web đặt `NODE_OPTIONS=--max-old-space-size=1280`: với trần 1,5 GiB, Node tự giới hạn heap 864 MiB và chết "heap out of memory" sau vài phút có trace thật |
 | kafka | 1,2 GiB | |
 | connect | 1,3 GiB | |
 | postgres, qdrant | 1 GiB mỗi cái | |
 | minio | 0,8 GiB | |
 | prometheus, grafana, agent-api | 0,5 GiB mỗi cái | |
-| redis | 0,25 GiB | |
+| redis | 0,25 GiB | `maxmemory 200mb`, `noeviction` (Langfuse yêu cầu) |
 | mcp-data, mcp-knowledge, mcp-actions, research-agent, sandbox-runner | 384 MiB mỗi cái | |
 
 Máy tích hợp đóng Chrome/IDE nặng khi chạy đủ hệ: Windows chỉ còn ~3 GiB.
+
+## Langfuse
+
+Giao diện: http://127.0.0.1:28109, đăng nhập bằng `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD` trong `.env` (đăng ký mới bị tắt). Org, project `vin-day28` và cặp khóa `LANGFUSE_INIT_PROJECT_PUBLIC_KEY`/`SECRET_KEY` được tạo lúc khởi động, nên agent-api và LiteLLM dùng ngay khóa trong `.env`, địa chỉ nội bộ `http://langfuse-web:3000`. Sự kiện thô lưu ở bucket MinIO `langfuse`, dữ liệu trace ở ClickHouse. Cả cụm chỉ ở profile `full`; ở bản lite agent-api và LiteLLM phải chạy được khi không có Langfuse.
 
 ## Kiểm
 

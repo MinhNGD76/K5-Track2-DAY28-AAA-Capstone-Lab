@@ -1,0 +1,85 @@
+# CP6 (Langfuse, issue #25): đầu ra thật
+# Máy tích hợp, 2026-12-15 11:38 UTC. Dựng từ volume ClickHouse/Redis trống; Postgres db langfuse do Data khởi tạo (#6).
+
+$ docker compose ps (langfuse, clickhouse, redis)
+SERVICE           IMAGE                                                   STATUS
+clickhouse        clickhouse/clickhouse-server:25.8.33.6-alpine           Up 3 minutes (healthy)
+langfuse-web      langfuse/langfuse:3.227.1                               Up 3 minutes (healthy)
+langfuse-worker   langfuse/langfuse-worker:3.227.1                        Up 3 minutes (healthy)
+redis             redis:7.2.11-alpine                                     Up 3 minutes (healthy)
+
+$ scripts/verify.d/40-langfuse
+  ok   health 200
+  ok   API công khai không khóa -> 401
+  ok   project vin-day28 khởi tạo bằng biến môi trường, khóa trong .env dùng được
+  ok   ingestion nhận trace thử (207)
+  ok   đọc lại được trace thử (worker -> ClickHouse chạy)
+  (mã thoát 0)
+
+$ docker stats --no-stream
+NAME                          MEM USAGE / LIMIT
+vin-day28-langfuse-web-1      872.7MiB / 1.5GiB
+vin-day28-langfuse-worker-1   311.1MiB / 1GiB
+vin-day28-redis-1             5.723MiB / 256MiB
+vin-day28-clickhouse-1        252.6MiB / 2GiB
+
+# Quét log langfuse-web, langfuse-worker, clickhouse, redis tìm giá trị của mọi biến bí mật trong .env
+  đã quét 133946 byte; biến bí mật bị lộ: không có
+
+
+# ---- Lần 2: 2026-12-15 15:15-15:35 UTC, trên main sau #44/#48/#50 (agent-api /chat, LiteLLM /mcp gom 3 MCP server) ----
+# Dựng: core + clickhouse, redis, langfuse-web/worker, litellm(+init), mcp-data/knowledge/actions, sandbox-runner, agent-api.
+
+$ scripts/verify.d/40-langfuse
+  ok   health 200
+  ok   API công khai không khóa -> 401
+  ok   project vin-day28 khởi tạo bằng biến môi trường, khóa trong .env dùng được
+  ok   ingestion nhận trace thử (207)
+  ok   đọc lại được trace thử (worker -> ClickHouse chạy)
+  (mã thoát 0)
+
+$ tests/run --only 1 -v   (chỉ trích phần kiểm sau chạy; bản thân case 1 rớt vì agent-api gửi tên server MCP
+#   dạng mcp-data trong khi LiteLLM #50 dùng mcp_data, nên agent không có tool: lỗi tích hợp, không thuộc Langfuse)
+[PASS] kiểm sau chạy: langfuse_traces
+      ok   trace agent-chat cho session analyst:<thread>
+[PASS] kiểm sau chạy: log_khong_chua_khoa
+
+# Trace trong project vin-day28 sau các lượt /chat thật (API /api/public/traces, từ 15:10 UTC):
+  agent-chat 19 | litellm-acompletion 21 | litellm-list_mcp_tools 10 | litellm-call_mcp_tool 4
+  một trace agent-chat: sessionId=analyst:<thread>, userId=analyst; observation AGENT agent-chat, CHAIN model, GENERATION ChatOpenAI
+
+# Lỗi thật đã gặp: langfuse-web chết "FATAL ERROR: Reached heap limit ... JavaScript heap out of memory" (exit 134),
+# 2 lần trong ~6 phút có trace thật. Nguyên nhân: với mem_limit 1,5 GiB, Node tự đặt heap_size_limit = 864 MiB,
+# trong khi tiến trình dùng ~880 MiB lúc rảnh. Sửa: mem_limit 2g + NODE_OPTIONS=--max-old-space-size=1280
+# (heap_size_limit = 1376 MiB).
+
+# Thử tải 10 phút sau khi sửa: mỗi 5 s 20 trace qua /api/public/ingestion (2 KB input/output), mỗi phút 1 /chat thật.
+  t=0s    1.003GiB / 2GiB restarts=0
+  t=153s  1.03GiB / 2GiB  restarts=0
+  t=331s  1.029GiB / 2GiB restarts=0
+  t=573s  1.024GiB / 2GiB restarts=0
+  KẾT THÚC: restarts=0 OOM=false ingestion_lỗi=0 trace=1980 chat=8; "heap out of memory" trong log: 0
+
+$ docker stats --no-stream
+vin-day28-langfuse-web-1	1.025GiB / 2GiB
+vin-day28-langfuse-worker-1	341.2MiB / 1GiB
+vin-day28-redis-1	16.47MiB / 256MiB
+vin-day28-clickhouse-1	388.1MiB / 2GiB
+
+# Kiểm sau thử tải (15:35 UTC): dữ liệu có thật sự vào ClickHouse không, hàng đợi có ứ không.
+$ clickhouse-client: SELECT name, count(), uniqExact(id) FROM traces FINAL WHERE timestamp >= '2026-12-15 15:10:00' GROUP BY name
+  soak 1980 / 1980 id khác nhau (15:20:41 -> 15:30:39) | litellm-acompletion 21 | agent-chat 19 | litellm-list_mcp_tools 10
+  litellm-call_mcp_tool 4 | verify-langfuse 2
+  soak có input/output đủ 2000 ký tự: 1980 / 1980
+  observations: GENERATION 56, CHAIN 29, AGENT 19, TOOL 8
+$ redis-cli (BullMQ)
+  ingestion-queue, secondary-ingestion-queue, otel-ingestion-queue, trace-upsert: wait=0 active=0 failed=0
+  used_memory 3.73M / maxmemory 200M, noeviction, evicted_keys 0
+$ docker inspect (sau tải): langfuse-web restarts=0 OOM=false, RAM về lại ~894 MiB khi hết tải (không rò).
+
+# Lỗi thật thứ hai (do healthcheck của #25): log ClickHouse có 204 dòng <Error> "Broken pipe ... 127.0.0.1:8123"
+# trong 15 phút (kèm stack trace, ~3480 dòng log). Nguyên nhân: healthcheck `wget --spider` ngắt kết nối trước khi
+# ClickHouse gửi xong. Thử tay: --spider +4 dòng <Error>, `wget -qO-` +0. Sửa healthcheck thành `wget -qO-`:
+# 75 s sau khi tạo lại container (~15 lần kiểm): 0 dòng <Error>, 0 dòng log; 40-langfuse vẫn đạt.
+# Còn lại (không sửa): langfuse-worker cảnh báo "reusing socket with TTL expired" (34 lần / 15 phút) của ClickHouse
+# client khi dùng lại socket keep-alive; không mất dữ liệu (ClickHouse đủ 1980/1980).

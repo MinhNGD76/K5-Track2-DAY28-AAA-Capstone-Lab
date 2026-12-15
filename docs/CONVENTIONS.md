@@ -38,7 +38,7 @@ Ghi chú:
 - Mạng: `core` = core-net, `agents` = agents-net, `obs` = obs-net, `sandbox` = sandbox-net (`internal: true`), `models` = mạng nội bộ chỉ có LiteLLM và vllm-embedding. Nếu một service cần gọi service ở mạng khác thì **thêm mạng cho nó**, và sửa bảng này trong cùng PR.
 - sandbox-runner nghe cổng 28117 (không publish). Cổng này chưa có trong SERVICES.md vì không publish ra host.
 - Mỗi service có đúng một nhóm profile: `core`, `data`, `agents`, `observability`; service nặng (airflow, vllm-embedding, clickhouse, redis, langfuse-*) chỉ ở `full`; `lite` dành cho thay thế nhẹ. `make up` bật `core,data,agents,observability,full`; máy yếu bỏ `full`, thêm `lite`. Chi tiết, mẫu service và ngân sách RAM: [COMPOSE](COMPOSE.md). Compose chia theo file `compose.<vai>.yml`, mỗi người chỉ sửa file của mình.
-- Mọi service: image **ghim phiên bản** (tag trong SERVICES.md), `mem_limit`, `restart: unless-stopped`, healthcheck (hoặc kiểm trong `scripts/wait-ready` nếu image không có curl như Qdrant). Service chạy một lần phải thoát mã 0 và **không** dùng `compose up --wait`.
+- Mọi service: image **ghim phiên bản** (tag trong SERVICES.md), `mem_limit`, `restart: unless-stopped`, healthcheck (image không có curl như MinIO, Qdrant: dùng `bash` với `/dev/tcp`, xem `compose.core.yml`). Service chạy một lần phải thoát mã 0 và **không** dùng `compose up --wait`.
 - Dữ liệu bền nằm trong named volume của project `vin-day28`, không bind mount vào repo (ngoại lệ: `./models` chỉ đọc cho vllm-embedding).
 - `compose.dev-lite.yml` chỉ là override cho máy yếu: bỏ Airflow, Langfuse, ClickHouse; `embed` trỏ tới TEI CPU 384 chiều. Alias `embed`, tên service và cổng giữ nguyên để code không phải biết mình chạy bản nào.
 
