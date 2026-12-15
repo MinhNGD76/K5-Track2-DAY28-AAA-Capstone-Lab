@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Kiểm mcp-actions (issue #17) bằng client MCP thật gọi thẳng vào server: gọi 2 lần cùng idempotency_key -> 1 dòng,
+# lần 2 idempotent_replay=true; viewer/research gọi trực tiếp -> từ chối, 0 dòng mới; tham số sai bị chặn.
+# Mỗi lần chạy để lại 2 yêu cầu kiểm thử (agent_app không có quyền DELETE). Ghi phần "mcp-actions" của
+# evidence/cp4-gateway.txt, giữ nguyên phần của service khác.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp4-gateway.txt
+
+if [ -z "$(docker compose ps --status running -q mcp-actions 2>/dev/null)" ]; then
+  echo "  (mcp-actions chưa chạy, bỏ qua)"; exit 0
+fi
+
+result=$(docker compose exec -T mcp-actions python selftest.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+# Thay đúng phần mcp-actions trong file bằng chứng, giữ nguyên phần của service khác.
+section=$'## mcp-actions\n'"$result"$'\n## end mcp-actions'
+if [ -f "$OUT" ] && grep -q '^## mcp-actions$' "$OUT"; then
+  awk -v s="$section" '/^## mcp-actions$/{print s; skip=1; next} /^## end mcp-actions$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc

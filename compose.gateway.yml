@@ -118,3 +118,55 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
+
+  # MCP server tìm tài liệu (issue #17): embed câu hỏi qua LiteLLM `embed`, tìm Qdrant `docs` có lọc min_role theo vai trò.
+  mcp-knowledge:
+    <<: *service-defaults
+    build:
+      context: ./services/mcp-knowledge
+      additional_contexts:
+        libs: ./libs
+    profiles: [agents]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?chạy scripts/init-env}
+      LITELLM_KEY_MCP_KNOWLEDGE: ${LITELLM_KEY_MCP_KNOWLEDGE:?chạy scripts/init-env}
+      QDRANT_URL: http://qdrant:6333
+      LITELLM_URL: http://litellm:4000
+    ports:
+      - "127.0.0.1:28113:28113"
+    mem_limit: 384m
+    networks: [agents-net]        # qdrant và litellm đều có mặt ở agents-net
+    depends_on:
+      qdrant: {condition: service_healthy}
+      litellm: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:28113/health',timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # MCP server hành động ghi (issue #17): create_credit_request idempotent, chỉ analyst/admin, ghi bằng agent_app.
+  mcp-actions:
+    <<: *service-defaults
+    build:
+      context: ./services/mcp-actions
+      additional_contexts:
+        libs: ./libs
+    profiles: [agents]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?chạy scripts/init-env}
+    ports:
+      - "127.0.0.1:28114:28114"
+    mem_limit: 384m
+    networks: [agents-net]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:28114/health',timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s

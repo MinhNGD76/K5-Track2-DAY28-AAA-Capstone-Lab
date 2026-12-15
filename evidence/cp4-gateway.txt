@@ -19,3 +19,53 @@ PASS  get_lineage -> 3 sự kiện, gold_version=0
 PASS  research describe_dataset -> 5 bộ dữ liệu
 # 17/17 PASS
 ## end mcp-data
+
+## mcp-actions
+# mcp-actions selftest — 2026-12-15T14:23:44+0000 — http://127.0.0.1:28114/mcp
+PASS  /health -> 200
+PASS  tools/list: ['create_credit_request']
+PASS  không có JWT -> từ chối: Error executing tool create_credit_request: Unauthorized: thiếu JWT người dùng t
+PASS  viewer gọi trực tiếp -> từ chối: Error executing tool create_credit_request: Forbidden: vai trò viewer không được
+PASS  research gọi trực tiếp -> từ chối: Error executing tool create_credit_request: Forbidden: vai trò research không đư
+PASS  sau 2 lời gọi bị từ chối: 0 dòng mới trong erp.credit_requests
+PASS  metric day28_mcp_tool_denied_total{tool=create_credit_request,role=viewer}: 0 -> 1
+PASS  analyst lần 1 -> {'request_id': 'R-588682082065', 'status': 'submitted', 'created': True, 'idempotent_replay': False}
+PASS  analyst lần 2 cùng khóa -> {'request_id': 'R-588682082065', 'status': 'submitted', 'created': False, 'idempotent_replay': True}
+PASS  đúng 1 dòng cho khóa selftest-c580f8b1fbb57a8b: [('R-588682082065', 'C-1001', 50000000, 'submitted')]
+PASS  số dòng mới sau 2 lần gọi của analyst: 1
+PASS  5 lời gọi đồng thời cùng khóa -> 1 dòng, 1 created, 4 replay
+PASS  cùng khóa, khác số tiền -> lỗi: Error executing tool create_credit_request: idempotency_key này đã dùng cho một yêu cầu có
+PASS  {'requested_vnd': 0} -> lỗi: requested_vnd phải là số nguyên VND, 0 < requested_vnd <= 5.000.000.000
+PASS  {'requested_vnd': 5000000001} -> lỗi: requested_vnd phải là số nguyên VND, 0 < requested_vnd <= 5.000.000.000
+PASS  {'idempotency_key': 'short'} -> lỗi: idempotency_key phải dài 8-80 ký tự ASCII in được, không có khoảng trắng
+PASS  {'idempotency_key': 'xxxxxxxxxxxx…'} -> lỗi: idempotency_key phải dài 8-80 ký tự ASCII in được, không có khoảng trắng
+PASS  {'account_id': '1; DROP TABL…'} -> lỗi: account_id phải có dạng C-<số>, ví dụ C-1001
+PASS  {'account_id': 'C-1201'} -> lỗi: khách hàng C-1201 không tồn tại trong CRM
+PASS  {'reason': '   '} -> lỗi: reason phải là chuỗi không rỗng, tối đa 500 ký tự
+PASS  tổng số dòng mới sau cả bài kiểm: 2 (1 khóa tuần tự + 1 khóa đồng thời)
+# 21/21 PASS
+## end mcp-actions
+
+## mcp-knowledge
+# mcp-knowledge selftest — 2026-12-15T14:23:36+0000 — http://127.0.0.1:28113/mcp
+PASS  /health -> 200
+PASS  tools/list: ['get_document', 'search_documents']
+PASS  không có JWT -> từ chối: Error executing tool search_documents: Unauthorized: thiếu JWT người dùng trong 
+PASS  collection `docs` có 48 tài liệu
+PASS  viewer "Ai được phê duyệt hạn mức tín dụng?" -> [('DOC-CREDIT-05', 0.6244), ('DOC-CREDIT-02', 0.5809), ('DOC-CREDIT-11', 0.552)]
+PASS  kết quả có title/content: Thẩm quyền phê duyệt yêu cầu hạn mức theo giá trị
+PASS  viewer tìm đúng tiêu đề của DOC-CREDIT-08 (analyst) -> không thấy; min_role trả về: ['viewer']
+PASS  analyst cùng câu đó -> thấy DOC-CREDIT-08: ['DOC-CREDIT-08', 'DOC-CREDIT-03', 'DOC-AGENT-02']
+PASS  research (ngang analyst) -> thấy DOC-CREDIT-08, không thấy admin: ['DOC-CREDIT-08', 'DOC-CREDIT-03', 'DOC-AGENT-02']
+PASS  viewer get_document(DOC-CREDIT-08) -> Error executing tool get_document: không tìm thấy tài liệu DOC-CREDIT-08 (không tồn tại ho
+PASS  analyst get_document(DOC-CREDIT-08) -> Ngoại lệ hạn mức và danh sách theo dõi nội bộ
+PASS  DOC-PRIVACY-04 (admin): analyst không thấy, admin đọc được
+PASS  lọc category=order -> ['DOC-ORDER-04', 'DOC-ORDER-06', 'DOC-ORDER-02', 'DOC-ORDER-01', 'DOC-ORDER-05']
+PASS  search_documents({'query': 'x', 'top_k': 50}) -> lỗi: top_k phải là số nguyên từ 1 đến 10
+PASS  search_documents({'query': 'x', 'category': 'secret'}) -> lỗi: category phải là một trong ['credit', 'order', 'data', 'ops', 'privacy
+PASS  search_documents({'query': '   '}) -> lỗi: query phải là chuỗi không rỗng, tối đa 1000 ký tự
+PASS  get_document({'doc_id': '../../etc/passwd'}) -> lỗi: doc_id phải có dạng DOC-<NHÓM>-<số>, ví dụ DOC-CREDIT-01
+PASS  get_document({'doc_id': 'DOC-NONE-99'}) -> lỗi: không tìm thấy tài liệu DOC-NONE-99 (không tồn tại hoặc vai trò của bạ
+PASS  metric: day28_mcp_tool_calls_total{outcome="ok",server="mcp-knowledge",tool="search_documents"} 6.0
+# 19/19 PASS
+## end mcp-knowledge
