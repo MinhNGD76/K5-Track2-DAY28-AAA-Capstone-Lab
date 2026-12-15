@@ -136,7 +136,9 @@ Quy ước để SLO không báo sai:
 
 ## 6. Định nghĩa dữ liệu dùng chung
 
-`confirmed_total_vnd` = tổng `amount_vnd` của các đơn `erp.orders` có `status IN ('confirmed','paid')`. **[chờ chốt: NhMinh-2610]** (đề xuất; nếu Data chọn chỉ `confirmed` thì sửa dòng này). Định nghĩa này phải **giống hệt** ở Gold, `serving.account_features`, `query_gold` và câu trả lời của agent; bộ `make test` so sánh với SQL trực tiếp trên Silver.
+Với mỗi khách hàng, `confirmed_total_vnd` là tổng `amount_vnd` của các đơn trong `erp.orders` có `status IN ('confirmed','paid')`. Đơn `draft` không được tính. Nếu không có đơn nào thỏa điều kiện, tổng bằng `0`.
+
+Gold, `serving.account_features`, `query_gold` và câu trả lời của agent phải dùng cùng định nghĩa này. Bộ `make test` đối chiếu kết quả với truy vấn SQL trực tiếp trên Silver.
 
 ## 7. Quy ước chung
 

@@ -4,6 +4,11 @@ id: day28-documents
 quality:
   documents_present: SELECT CAST(count(*) = 0 AS INT) FROM documents
   documents_unique: SELECT count(*) - count(DISTINCT id) FROM documents
+  documents_id: >
+    SELECT count(*) FROM documents WHERE id IS NOT NULL AND NOT regexp_full_match(id, 'DOC-[A-Z]+-[0-9]{2}')
+  documents_group: >
+    SELECT count(*) FROM documents WHERE regexp_full_match(id, 'DOC-[A-Z]+-[0-9]{2}')
+    AND lower(split_part(id, '-', 2)) <> category
   documents_required: >
     SELECT count(*) FROM documents WHERE nullif(trim(id),'') IS NULL OR nullif(trim(title),'') IS NULL
     OR nullif(trim(content),'') IS NULL

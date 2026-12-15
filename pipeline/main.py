@@ -4,6 +4,8 @@ import os
 from threading import Lock
 from uuid import uuid4
 
+import duckdb
+
 from fastapi import Depends, Query, FastAPI, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
@@ -112,6 +114,23 @@ def facts(account_id: str):
     if not rows:
         raise HTTPException(404, "Unknown account")
     return {"gold_version": version, **rows[0]}
+
+
+@app.get("/gold/account_facts", dependencies=[Depends(authorize)])
+def account_facts(offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+                  gold_version: int | None = Query(None, ge=0)):
+    """Read one stable page. Clients can pin the first page's version on subsequent calls."""
+    manifest = publication()
+    version = manifest["gold_version"]
+    if gold_version is not None and gold_version != version:
+        raise HTTPException(409, "Publication changed. Restart from the first page.")
+    dataset = lake.delta("gold/account_facts", version).to_pyarrow_dataset()
+    with duckdb.connect(config={"threads": 2}) as db:
+        db.register("facts", dataset)
+        page = db.execute("SELECT * FROM facts ORDER BY account_id LIMIT ? OFFSET ?",
+                          [limit, offset]).fetch_arrow_table()
+    return {"gold_version": version, "total": manifest["counts"]["gold/account_facts"],
+            "rows": page.to_pylist()}
 
 
 @app.get("/gold/region_summary", dependencies=[Depends(authorize)])
