@@ -102,20 +102,24 @@ Quy tắc:
 | Service | Trần | Ghi chú |
 |---|---|---|
 | vllm-embedding | 4 GiB | đo ~3,5 GiB trên CPU, service lớn nhất. Có thể dùng bản CUDA (`compose.gpu.yml`, làm sau khi Gateway xong #7) để đỡ ~3 GiB RAM host |
-| clickhouse | 2 GiB | SERVICES gợi ý 3 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
+| clickhouse | 2 GiB | SERVICES gợi ý 3 GiB, hạ để vừa 12 GiB, kèm cấu hình bộ nhớ thấp `observability/clickhouse/`; đo lúc nhàn rỗi ~250 MiB |
 | pipeline | 2 GiB | |
 | litellm | 2 GiB | |
 | airflow, airflow-scheduler | 1,2 GiB mỗi cái | SERVICES gợi ý 1,8 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
-| langfuse-web / langfuse-worker | 1,5 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; ghi vào báo cáo |
+| langfuse-web / langfuse-worker | 1,5 GiB / 1 GiB | SERVICES gợi ý 3 / 1,5 GiB, hạ để vừa 12 GiB; đo lúc nhàn rỗi ~870 / ~310 MiB |
 | kafka | 1,2 GiB | |
 | connect | 1,3 GiB | |
 | postgres, qdrant | 1 GiB mỗi cái | |
 | minio | 0,8 GiB | |
 | prometheus, grafana, agent-api | 0,5 GiB mỗi cái | |
-| redis | 0,25 GiB | |
+| redis | 0,25 GiB | `maxmemory 200mb`, `noeviction` (Langfuse yêu cầu) |
 | mcp-data, mcp-knowledge, mcp-actions, research-agent, sandbox-runner | 384 MiB mỗi cái | |
 
 Máy tích hợp đóng Chrome/IDE nặng khi chạy đủ hệ: Windows chỉ còn ~3 GiB.
+
+## Langfuse
+
+Giao diện: http://127.0.0.1:28109, đăng nhập bằng `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD` trong `.env` (đăng ký mới bị tắt). Org, project `vin-day28` và cặp khóa `LANGFUSE_INIT_PROJECT_PUBLIC_KEY`/`SECRET_KEY` được tạo lúc khởi động, nên agent-api và LiteLLM dùng ngay khóa trong `.env`, địa chỉ nội bộ `http://langfuse-web:3000`. Sự kiện thô lưu ở bucket MinIO `langfuse`, dữ liệu trace ở ClickHouse. Cả cụm chỉ ở profile `full`; ở bản lite agent-api và LiteLLM phải chạy được khi không có Langfuse.
 
 ## Kiểm
 

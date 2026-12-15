@@ -1,0 +1,22 @@
+<!-- ClickHouse cho máy 12 GiB (Langfuse chỉ ghi/đọc trace nhỏ). Theo hướng dẫn "low memory" của ClickHouse. -->
+<clickhouse>
+    <!-- Thư mục này được mount đè config.d của image, nên phải giữ lại thiết lập của file mặc định
+         docker_related_config.xml: nghe mọi địa chỉ để container khác (langfuse) kết nối được, log ra stdout. -->
+    <listen_host>::</listen_host>
+    <listen_host>0.0.0.0</listen_host>
+    <listen_try>1</listen_try>
+
+    <mark_cache_size>268435456</mark_cache_size>
+    <index_mark_cache_size>67108864</index_mark_cache_size>
+    <uncompressed_cache_size>16777216</uncompressed_cache_size>
+    <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
+    <concurrent_threads_soft_limit_num>2</concurrent_threads_soft_limit_num>
+    <!-- Tắt log hệ thống không cần cho lab (chiếm RAM và đĩa). -->
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <metric_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <logger><level>warning</level><console>1</console></logger>
+</clickhouse>

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# CP6: Langfuse sẵn sàng và nhận trace được (issue #25).
+#   - /api/public/health 200; API công khai đòi khóa (thiếu khóa -> 401)
+#   - org/project được khởi tạo bằng biến môi trường (khóa trong .env dùng được ngay, không bấm tay)
+#   - gửi 1 trace thử qua /api/public/ingestion rồi đọc lại: chứng minh cả chuỗi web -> MinIO (sự kiện)
+#     -> Redis (hàng đợi) -> worker -> ClickHouse hoạt động
+# Langfuse chưa chạy (máy lite, profile full chưa bật) thì bỏ qua. Không in giá trị bí mật.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+url=http://127.0.0.1:28109
+fail=0
+ok()  { echo "  ok   $*"; }
+bad() { echo "  FAIL $*"; fail=1; }
+
+if ! docker compose ps --services --status running 2>/dev/null | grep -qx langfuse-web; then
+  echo "  (langfuse-web chưa chạy, bỏ qua: profile full chưa bật hoặc máy lite)"
+  exit 0
+fi
+pk=$(grep -E '^LANGFUSE_INIT_PROJECT_PUBLIC_KEY=' .env | cut -d= -f2-)
+sk=$(grep -E '^LANGFUSE_INIT_PROJECT_SECRET_KEY=' .env | cut -d= -f2-)
+[ -n "$pk" ] && [ -n "$sk" ] || { bad "thiếu khóa Langfuse trong .env"; exit 1; }
+auth=(-u "$pk:$sk")
+
+code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$url/api/public/health")
+[ "$code" = 200 ] && ok "health 200" || bad "health trả $code"
+code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$url/api/public/projects")
+[ "$code" = 401 ] && ok "API công khai không khóa -> 401" || bad "API không khóa trả $code (cần 401)"
+name=$(curl -s -m 5 "${auth[@]}" "$url/api/public/projects" | jq -r '.data[0].name // empty')
+[ "$name" = vin-day28 ] && ok "project vin-day28 khởi tạo bằng biến môi trường, khóa trong .env dùng được" \
+                        || bad "không đọc được project bằng khóa trong .env (nhận '${name}')"
+
+# Trace thử: id ngẫu nhiên, gửi rồi đọc lại (worker xử lý bất đồng bộ).
+id=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid; print(uuid.uuid4())')
+now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+body=$(jq -nc --arg id "$id" --arg ts "$now" '{batch: [{id: ($id + "-ev"), type: "trace-create", timestamp: $ts,
+  body: {id: $id, name: "verify-langfuse", sessionId: ("verify:" + $id), timestamp: $ts, metadata: {source: "scripts/verify.d/40-langfuse"}}}]}')
+code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "${auth[@]}" -H 'Content-Type: application/json' -d "$body" "$url/api/public/ingestion")
+case "$code" in 200|201|207) ok "ingestion nhận trace thử ($code)" ;; *) bad "ingestion trả $code" ;; esac
+
+got=""
+for _ in $(seq 1 30); do
+  got=$(curl -s -m 5 "${auth[@]}" "$url/api/public/traces/$id" | jq -r '.name // empty')
+  [ "$got" = verify-langfuse ] && break
+  sleep 2
+done
+[ "$got" = verify-langfuse ] && ok "đọc lại được trace thử (worker -> ClickHouse chạy)" || bad "sau 60 giây chưa đọc lại được trace $id"
+exit $fail

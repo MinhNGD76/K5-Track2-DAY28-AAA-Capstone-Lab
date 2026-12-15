@@ -1,4 +1,4 @@
-# Chủ file: trưởng nhóm. Service dự kiến: prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker.
+# Chủ file: trưởng nhóm. Service: prometheus, clickhouse, redis, langfuse-web, langfuse-worker (grafana: Agent, #27).
 # Mẫu một service và quy tắc (profile, mem_limit, healthcheck, cổng 127.0.0.1): docs/COMPOSE.md.
 x-service-defaults: &service-defaults
   restart: unless-stopped
@@ -6,6 +6,30 @@ x-service-defaults: &service-defaults
   logging:
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
+
+# Biến dùng chung cho langfuse-web và langfuse-worker (Langfuse v3: Postgres + ClickHouse + Redis + S3).
+# Bí mật lấy từ .env (scripts/init-env sinh); không ghi giá trị vào file này.
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?chạy scripts/init-env}@postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:?chạy scripts/init-env}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?chạy scripts/init-env}
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?chạy scripts/init-env}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD:?chạy scripts/init-env}
+  # Sự kiện thô lưu vào bucket `langfuse` của MinIO (minio-init đã tạo).
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?chạy scripts/init-env}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?chạy scripts/init-env}
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  TELEMETRY_ENABLED: "false"
 
 # Khóa Qdrant cho scrape /metrics: mount thành file, không nằm trong cấu hình Prometheus.
 secrets:
@@ -38,3 +62,105 @@ services:
       timeout: 5s
       retries: 6
       start_period: 10s
+
+  # ---- Langfuse (issue #25): nhận trace của agent-api và LiteLLM. Chỉ ở profile `full` (nặng). ----
+  clickhouse:
+    <<: *service-defaults
+    image: clickhouse/clickhouse-server:25.8.33.6-alpine
+    profiles: [full]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?chạy scripts/init-env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./observability/clickhouse:/etc/clickhouse-server/config.d:ro
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    # SERVICES.md gợi ý 3 GiB; hạ còn 2 GiB để vừa WSL 12 GiB, kèm cấu hình bộ nhớ thấp (observability/clickhouse).
+    mem_limit: 2g
+    networks: [obs-net]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    <<: *service-defaults
+    image: redis:7.2.11-alpine
+    profiles: [full]
+    # Langfuse yêu cầu maxmemory-policy noeviction (hàng đợi không được mất).
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 200mb --maxmemory-policy noeviction"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?chạy scripts/init-env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?chạy scripts/init-env}   # cho healthcheck, không lộ mật khẩu trên dòng lệnh
+    volumes:
+      - redis-data:/data
+    mem_limit: 256m
+    networks: [obs-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  langfuse-worker:
+    <<: *service-defaults
+    image: langfuse/langfuse-worker:3.227.1
+    profiles: [full]
+    environment:
+      <<: *langfuse-env
+      HOSTNAME: 0.0.0.0   # mặc định chỉ nghe IP của container; healthcheck gọi 127.0.0.1
+    mem_limit: 1g
+    networks: [obs-net, core-net]
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3030/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  langfuse-web:
+    <<: *service-defaults
+    image: langfuse/langfuse:3.227.1
+    profiles: [full]
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:28109
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?chạy scripts/init-env}
+      # Khởi tạo org/project/khóa/người dùng bằng biến môi trường, không bấm tay (headless init).
+      LANGFUSE_INIT_ORG_ID: vin-day28
+      LANGFUSE_INIT_ORG_NAME: vin-day28
+      LANGFUSE_INIT_PROJECT_ID: vin-day28
+      LANGFUSE_INIT_PROJECT_NAME: vin-day28
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?chạy scripts/init-env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?chạy scripts/init-env}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?chạy scripts/init-env}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?chạy scripts/init-env}
+      AUTH_DISABLE_SIGNUP: "true"
+      HOSTNAME: 0.0.0.0   # Next.js nghe mọi địa chỉ (container nằm trên 2 mạng; healthcheck gọi 127.0.0.1)
+    # SERVICES.md gợi ý 3 GiB; hạ còn 1,5 GiB để vừa WSL 12 GiB.
+    mem_limit: 1536m
+    ports:
+      - "127.0.0.1:28109:3000"
+    networks: [obs-net, core-net]
+    depends_on:
+      langfuse-worker: {condition: service_started}
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/public/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s

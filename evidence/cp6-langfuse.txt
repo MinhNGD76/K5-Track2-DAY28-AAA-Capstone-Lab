@@ -1,0 +1,29 @@
+# CP6 (Langfuse, issue #25): đầu ra thật
+# Máy tích hợp, 2026-12-15 11:38 UTC. Dựng từ volume ClickHouse/Redis trống; Postgres db langfuse do Data khởi tạo (#6).
+
+$ docker compose ps (langfuse, clickhouse, redis)
+SERVICE           IMAGE                                                   STATUS
+clickhouse        clickhouse/clickhouse-server:25.8.33.6-alpine           Up 3 minutes (healthy)
+langfuse-web      langfuse/langfuse:3.227.1                               Up 3 minutes (healthy)
+langfuse-worker   langfuse/langfuse-worker:3.227.1                        Up 3 minutes (healthy)
+redis             redis:7.2.11-alpine                                     Up 3 minutes (healthy)
+
+$ scripts/verify.d/40-langfuse
+  ok   health 200
+  ok   API công khai không khóa -> 401
+  ok   project vin-day28 khởi tạo bằng biến môi trường, khóa trong .env dùng được
+  ok   ingestion nhận trace thử (207)
+  ok   đọc lại được trace thử (worker -> ClickHouse chạy)
+  (mã thoát 0)
+
+$ docker stats --no-stream
+NAME                          MEM USAGE / LIMIT
+vin-day28-langfuse-web-1      872.7MiB / 1.5GiB
+vin-day28-langfuse-worker-1   311.1MiB / 1GiB
+vin-day28-redis-1             5.723MiB / 256MiB
+vin-day28-clickhouse-1        252.6MiB / 2GiB
+
+# Quét log langfuse-web, langfuse-worker, clickhouse, redis tìm giá trị của mọi biến bí mật trong .env
+  đã quét 133946 byte; biến bí mật bị lộ: không có
+
+# Chưa có: trace agent-chat có span tool và trace litellm-acompletion (cần agent-api /chat #22 và LiteLLM chạy cùng; kiểm ở #29).
