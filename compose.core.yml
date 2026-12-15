@@ -1,5 +1,5 @@
-# Chủ file: trưởng nhóm. Service dự kiến: minio, minio-init, qdrant.
-# Mẫu một service và quy tắc (profile, mem_limit, healthcheck, cổng 127.0.0.1): docs/COMPOSE.md.
+# Chủ file: trưởng nhóm. Service: minio, minio-init, qdrant.
+# Quy tắc và mẫu service: docs/COMPOSE.md.
 x-service-defaults: &service-defaults
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
@@ -7,4 +7,70 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
-services: {}
+services:
+  # S3 tương thích cho lake (Delta), artifacts và langfuse. Image dựng từ mã nguồn MinIO có sẵn `mc` (xem docs/COMPOSE.md mục Image MinIO).
+  minio:
+    <<: *service-defaults
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+    profiles: [core]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?chạy scripts/init-env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?chạy scripts/init-env}
+    volumes:
+      - minio-data:/data
+    mem_limit: 800m
+    ports:
+      - "127.0.0.1:28103:9000"
+      - "127.0.0.1:28104:9001"
+    networks: [core-net]
+    healthcheck:
+      # image không có curl và grep: gọi HTTP bằng bash /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /minio/health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *' 200'* ]]"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  # Job một lần, idempotent: tạo 3 bucket rồi thoát mã 0.
+  minio-init:
+    <<: *service-defaults
+    restart: "no"
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+    profiles: [core]
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        export MC_CONFIG_DIR=/tmp/.mc
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        for b in lake artifacts langfuse; do mc mb --ignore-existing "local/$$b"; done
+        mc ls local
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?chạy scripts/init-env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?chạy scripts/init-env}
+    mem_limit: 128m
+    networks: [core-net]
+    depends_on:
+      minio: {condition: service_healthy}
+
+  # Vector store cho tài liệu, bật API key (thiếu header api-key -> 401).
+  qdrant:
+    <<: *service-defaults
+    image: qdrant/qdrant:v1.20.3
+    profiles: [core]
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?chạy scripts/init-env}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:28107:6333"
+    networks: [core-net, agents-net]
+    healthcheck:
+      # image không có curl nhưng có bash; /readyz không đòi api-key
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *' 200'* ]]"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s

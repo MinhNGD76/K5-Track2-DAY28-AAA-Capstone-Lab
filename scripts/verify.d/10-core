@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# CP1: MinIO có đủ 3 bucket; Qdrant bật API key (thiếu header -> 401, đúng khóa -> 200).
+# Đọc khóa từ .env; không in giá trị bí mật.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+set -a; . ./.env; set +a
+fail=0
+ok()  { echo "  ok   $*"; }
+bad() { echo "  FAIL $*"; fail=1; }
+
+# MinIO: chạy lại job khởi tạo (idempotent) và đọc danh sách bucket.
+out=$(docker compose run --rm --no-deps minio-init 2>&1) || { bad "minio-init lỗi"; echo "$out"; exit 1; }
+for b in lake artifacts langfuse; do
+  if grep -q "${b}/" <<<"$out"; then ok "bucket $b"; else bad "thiếu bucket $b"; fi
+done
+
+# Qdrant: không khóa -> 401; sai khóa -> 401; đúng khóa -> 200.
+p=28107
+c0=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$p/collections")
+c1=$(curl -s -o /dev/null -w '%{http_code}' -H 'api-key: sai-khoa' "http://127.0.0.1:$p/collections")
+c2=$(curl -s -o /dev/null -w '%{http_code}' -H "api-key: ${QDRANT_API_KEY}" "http://127.0.0.1:$p/collections")
+if [ "$c0" = 401 ]; then ok "qdrant thiếu api-key -> 401"; else bad "qdrant thiếu api-key trả $c0 (cần 401)"; fi
+if [ "$c1" = 401 ]; then ok "qdrant sai api-key -> 401"; else bad "qdrant sai api-key trả $c1 (cần 401)"; fi
+if [ "$c2" = 200 ]; then ok "qdrant đúng api-key -> 200"; else bad "qdrant đúng api-key trả $c2 (cần 200)"; fi
+
+# Cổng publish chỉ nghe trên 127.0.0.1, không lộ ra mạng ngoài.
+if ss -ltn 2>/dev/null | awk '{print $4}' | grep -E ':(28103|28104|28107)$' | grep -vE '^127\.0\.0\.1:'; then
+  bad "có cổng nghe ngoài 127.0.0.1"
+else
+  ok "cổng 28103/28104/28107 chỉ trên 127.0.0.1"
+fi
+exit $fail

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Chờ mọi service trong profile đang bật sẵn sàng. Thay cho `docker compose up --wait`
+# (lệnh đó treo khi có service chạy một lần rồi thoát mã 0).
+#
+# Quy tắc, theo từng service trong `docker compose config` của profile hiện hành:
+#   - job một lần (restart: "no")  -> phải thoát mã 0; thoát mã khác 0 là lỗi ngay
+#   - service có healthcheck       -> phải healthy
+#   - service không có healthcheck -> chỉ cần đang chạy
+#
+# Dùng:  scripts/wait-ready [--timeout GIÂY]   (mặc định 600, hoặc biến WAIT_TIMEOUT)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+timeout=${WAIT_TIMEOUT:-600}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --timeout) timeout=$2; shift 2 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "wait-ready: tham số lạ: $1" >&2; exit 2 ;;
+  esac
+done
+
+command -v jq >/dev/null || { echo "wait-ready: cần cài jq" >&2; exit 1; }
+
+cfg=$(docker compose config --format json) || { echo "wait-ready: docker compose config lỗi" >&2; exit 1; }
+services=$(jq -r '.services | keys[]' <<<"$cfg")
+[ -n "$services" ] || { echo "wait-ready: không có service nào trong profile đang bật"; exit 0; }
+jobs=$(jq -r '.services | to_entries[] | select(.value.restart == "no") | .key' <<<"$cfg")
+
+# Mỗi dòng: <service> <ok|wait|fail> <mô tả>
+check_all() {
+  local ps
+  ps=$(docker compose ps -a --format json | jq -s '.') || ps='[]'
+  local s
+  for s in $services; do
+    local row state health code
+    row=$(jq -c --arg s "$s" '[.[] | select(.Service == $s)] | first // empty' <<<"$ps")
+    if [ -z "$row" ]; then echo "$s wait chưa tạo container"; continue; fi
+    state=$(jq -r '.State' <<<"$row"); health=$(jq -r '.Health // ""' <<<"$row"); code=$(jq -r '.ExitCode // 0' <<<"$row")
+    if grep -qx "$s" <<<"$jobs"; then
+      if   [ "$state" = exited ] && [ "$code" = 0 ]; then echo "$s ok đã chạy xong (mã 0)"
+      elif [ "$state" = exited ];                    then echo "$s fail job thoát mã $code"
+      else echo "$s wait job đang chạy ($state)"; fi
+    else
+      case "$state" in
+        running)
+          if   [ -z "$health" ] || [ "$health" = healthy ]; then echo "$s ok ${health:-đang chạy}"
+          elif [ "$health" = unhealthy ];                   then echo "$s wait unhealthy"
+          else echo "$s wait $health"; fi ;;
+        exited|dead) echo "$s fail $state (mã $code)" ;;
+        *) echo "$s wait $state" ;;
+      esac
+    fi
+  done
+}
+
+start=$(date +%s); last=0
+while :; do
+  out=$(check_all)
+  total=$(wc -l <<<"$out"); ok=$(grep -c ' ok ' <<<"$out" || true)
+  if grep -q ' fail ' <<<"$out"; then
+    echo "wait-ready: LỖI, service hỏng:"; grep ' fail ' <<<"$out" | sed 's/^/  /'
+    for s in $(grep ' fail ' <<<"$out" | cut -d' ' -f1); do echo "--- log $s (20 dòng cuối)"; docker compose logs --no-color --tail 20 "$s" 2>&1 | sed 's/^/  /'; done
+    exit 1
+  fi
+  [ "$ok" -eq "$total" ] && { echo "wait-ready: $ok/$total service sẵn sàng sau $(( $(date +%s) - start )) giây"; exit 0; }
+  now=$(date +%s)
+  if [ $((now - start)) -ge "$timeout" ]; then
+    echo "wait-ready: HẾT GIỜ sau ${timeout}s, $ok/$total sẵn sàng. Chưa xong:"; grep -v ' ok ' <<<"$out" | sed 's/^/  /'
+    for s in $(grep -v ' ok ' <<<"$out" | cut -d' ' -f1); do echo "--- log $s (20 dòng cuối)"; docker compose logs --no-color --tail 20 "$s" 2>&1 | sed 's/^/  /'; done
+    exit 1
+  fi
+  if [ $((now - last)) -ge 10 ]; then
+    echo "wait-ready: $ok/$total sẵn sàng, đang chờ: $(grep -v ' ok ' <<<"$out" | cut -d' ' -f1 | paste -sd, -)"; last=$now
+  fi
+  sleep 2
+done

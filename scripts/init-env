@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Sinh .env từ .env.example và kiểm .llm.env. Gọi lại nhiều lần an toàn.
+#
+#   scripts/init-env             tạo .env nếu chưa có; nếu có thì chỉ thêm biến mới còn thiếu
+#   scripts/init-env --lite      như trên, và đặt COMPOSE_FILE/COMPOSE_PROFILES cho máy yếu (dev-lite)
+#   scripts/init-env --skip-llm  bỏ kiểm .llm.env (người không chạy LiteLLM thật)
+#
+# Quy tắc sinh: biến để TRỐNG trong .env.example là bí mật -> ngẫu nhiên (docs/CONVENTIONS.md mục 2).
+# Biến có giá trị sẵn là cấu hình, giữ nguyên. Không bao giờ ghi đè giá trị đã có trong .env.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ENV_FILE=${ENV_FILE:-.env}
+EXAMPLE_FILE=${EXAMPLE_FILE:-.env.example}
+LLM_ENV_FILE=${LLM_ENV_FILE:-.llm.env}
+lite=0
+skip_llm=${SKIP_LLM_CHECK:-0}
+for a in "$@"; do
+  case "$a" in
+    --lite) lite=1 ;;
+    --skip-llm) skip_llm=1 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "init-env: tham số lạ: $a" >&2; exit 2 ;;
+  esac
+done
+
+hex() { head -c "$(($1 / 2))" /dev/urandom | od -An -vtx1 | tr -d ' \n'; }
+
+# Giá trị sinh theo tên biến.
+gen() {
+  case "$1" in
+    LITELLM_MASTER_KEY|LITELLM_KEY_*) echo "sk-$(hex 32)" ;;   # LiteLLM bắt buộc tiền tố sk-
+    LANGFUSE_INIT_PROJECT_PUBLIC_KEY) echo "pk-lf-$(hex 32)" ;;
+    LANGFUSE_INIT_PROJECT_SECRET_KEY) echo "sk-lf-$(hex 32)" ;;
+    LANGFUSE_ENCRYPTION_KEY) hex 64 ;;
+    *) hex 32 ;;
+  esac
+}
+
+# Đặt (thêm hoặc thay) KEY=VALUE trong $ENV_FILE. Giá trị chỉ gồm [A-Za-z0-9:,._/-] nên không cần thoát.
+set_kv() {
+  local k=$1 v=$2
+  if grep -q "^${k}=" "$ENV_FILE"; then
+    sed -i "s|^${k}=.*|${k}=${v}|" "$ENV_FILE"
+  else
+    printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
+  fi
+}
+
+[ -f "$EXAMPLE_FILE" ] || { echo "init-env: thiếu $EXAMPLE_FILE" >&2; exit 1; }
+
+created=0
+if [ ! -f "$ENV_FILE" ]; then
+  ( umask 077; : > "$ENV_FILE" )
+  created=1
+fi
+chmod 600 "$ENV_FILE"
+
+added=0
+# Với mỗi biến trong .env.example mà .env chưa có: thêm (trống -> sinh ngẫu nhiên, có sẵn -> chép).
+while IFS= read -r line; do
+  case "$line" in ''|\#*) continue ;; esac
+  k=${line%%=*}
+  v=${line#*=}
+  [[ "$k" =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
+  grep -q "^${k}=" "$ENV_FILE" && continue
+  [ -z "$v" ] && v=$(gen "$k")
+  printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
+  added=$((added + 1))
+done < "$EXAMPLE_FILE"
+
+if [ "$lite" -eq 1 ]; then
+  set_kv COMPOSE_FILE "$(grep '^COMPOSE_FILE=' "$EXAMPLE_FILE" | cut -d= -f2-):compose.dev-lite.yml"
+  set_kv COMPOSE_PROFILES "core,data,agents,observability,lite"
+fi
+
+if [ "$created" -eq 1 ]; then echo "init-env: đã tạo $ENV_FILE ($added biến, quyền 600)"
+elif [ "$added" -gt 0 ]; then echo "init-env: $ENV_FILE đã có, thêm $added biến mới còn thiếu"
+else echo "init-env: $ENV_FILE đã đủ biến, giữ nguyên"
+fi
+
+# Bí mật không được nằm trong git.
+if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+  for f in "$ENV_FILE" "$LLM_ENV_FILE"; do
+    rc=0; git check-ignore -q "$f" 2>/dev/null || rc=$?
+    # rc=1: nằm trong repo nhưng không bị ignore. rc=128 (ngoài repo, dùng khi thử nghiệm) bỏ qua.
+    if [ "$rc" -eq 1 ]; then echo "init-env: LỖI: $f chưa nằm trong .gitignore" >&2; exit 1; fi
+  done
+fi
+
+# Kiểm .llm.env (khóa mô hình của nhóm/giảng viên, chỉ LiteLLM đọc).
+if [ "$skip_llm" -ne 1 ]; then
+  if [ ! -f "$LLM_ENV_FILE" ]; then
+    cat >&2 <<MSG
+init-env: LỖI: thiếu $LLM_ENV_FILE. Tạo file này (chmod 600) với 2 dòng:
+    LLM_API_KEY=<khóa nhà cung cấp mô hình>
+    LLM_MODEL=<nhà cung cấp>/<mô hình có tool calling>   (ví dụ openrouter/anthropic/claude-haiku-4.5)
+  Chưa cần LLM thì chạy lại với --skip-llm (hoặc SKIP_LLM_CHECK=1).
+MSG
+    exit 1
+  fi
+  mode=$(stat -c '%a' "$LLM_ENV_FILE")
+  if [ "$mode" != "600" ]; then
+    echo "init-env: LỖI: $LLM_ENV_FILE có quyền $mode, cần 600: chmod 600 $LLM_ENV_FILE" >&2
+    exit 1
+  fi
+  for k in LLM_API_KEY LLM_MODEL; do
+    if ! grep -Eq "^${k}=.+" "$LLM_ENV_FILE"; then
+      echo "init-env: LỖI: $LLM_ENV_FILE thiếu giá trị cho $k" >&2
+      exit 1
+    fi
+  done
+  echo "init-env: $LLM_ENV_FILE hợp lệ (quyền 600, có LLM_API_KEY, LLM_MODEL)"
+fi

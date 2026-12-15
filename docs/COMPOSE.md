@@ -36,6 +36,26 @@ Mỗi service **có đúng một nhóm profile** (kiểm bởi `scripts/check-co
 - Ở bản lite không có Langfuse: agent-api và litellm phải **chạy bình thường khi không có Langfuse** (bật trace theo biến môi trường, không lỗi khi thiếu). Gateway/Agent lưu ý.
 - Một service một lần thoát mã 0 (minio-init, register-cdc) cũng cần profile; **không** dùng `docker compose up --wait` (treo), `scripts/wait-ready` lo việc chờ.
 
+## Lệnh hằng ngày (Makefile)
+
+| Lệnh | Việc |
+|---|---|
+| `make up` | `scripts/init-env` (sinh `.env`, kiểm `.llm.env`) → `scripts/check-compose` → `docker compose up -d` → `scripts/wait-ready`. Chạy lại không hỏng, không tạo lại dữ liệu |
+| `make up-lite` | như trên cho máy yếu (`init-env --lite`) |
+| `SKIP_LLM_CHECK=1 make up` | bỏ kiểm `.llm.env` khi chưa cần LiteLLM thật |
+| `make status` / `make logs S=<service>` / `make stop` | xem trạng thái, log, dừng (giữ dữ liệu) |
+| `make clean CONFIRM=1` | xóa container **và volume**; muốn thử lại từ máy trống |
+| `make verify` | chạy lần lượt mọi file thực thi trong `scripts/verify.d/` (`NN-tên`). Mỗi người thêm script kiểm cho chặng của mình, thoát mã khác 0 nếu sai |
+| `make models`, `make test` | gọi `scripts/download-models` (Gateway, #7) và `tests/run` (trưởng nhóm, #28); báo rõ nếu chưa có |
+
+`scripts/wait-ready` chờ theo quy tắc: service có `restart: "no"` là **job** (phải thoát mã 0, mã khác là lỗi ngay); service có healthcheck phải healthy; service không có healthcheck chỉ cần đang chạy. Vì vậy mọi job một lần phải đặt `restart: "no"`.
+
+## Image MinIO
+
+MinIO đã ngừng đăng image chính thức: khi thử, token kéo ẩn danh cho `minio/minio` trên Docker Hub và `quay.io/minio/minio` đều bị từ chối. Nhóm dùng bản dựng từ mã nguồn MinIO của dự án Coolify, ghim `ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z` (có sẵn `mc` và `bash`, không có `curl`/`grep`). Đây là image bên thứ ba: ghi vào báo cáo mục rủi ro. Đổi sang S3 khác chỉ cần giữ endpoint `minio:9000`, 3 bucket `lake`, `artifacts`, `langfuse` và biến `MINIO_ROOT_*`.
+
+Docker Hub giới hạn 100 lượt kéo ẩn danh mỗi giờ theo IP: nếu `docker pull` báo 429, chạy `docker login` hoặc chờ hết giờ.
+
 ## Mẫu một service
 
 ```yaml

@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | postgres | core | 5432 | không | core, agents |
 | kafka | core | 9092 | không | core |
-| minio | core | 9000 (API), 9001 (console) | 28103, 28104 | core, obs |
+| minio | core | 9000 (API), 9001 (console) | 28103, 28104 | core |
 | minio-init (chạy 1 lần) | core | | | core |
 | qdrant | core | 6333 | 28107 | core, agents |
 | connect | data | 8083 | 28115 | core |
