@@ -154,6 +154,13 @@ def main():
     s, r = call("POST", "/tools/call", {"tool": "run_python", "args": {"code": f"print(sum(range({n} + 1)))"}}, viewer)
     check("run_python qua sandbox đúng", s == 200 and r["result"]["stdout"].strip() == str(n * (n + 1) // 2), str(r)[:150])
 
+    # ask_research_agent (#24, case 9): A2A tới research-agent, có câu trả lời và nguồn là mã tài liệu.
+    s, r = call("POST", "/tools/call", {"tool": "ask_research_agent", "args": {"question": "Trần hạn mức tín dụng theo phân khúc là bao nhiêu?"}}, analyst)
+    res = (r.get("result") or {}) if s == 200 else {}
+    check("analyst ask_research_agent -> answer + sources [DOC-...]",
+          s == 200 and res.get("answer") and res.get("sources") and all(str(d).startswith("DOC-") for d in res["sources"]),
+          f"http={s} sources={res.get('sources')} {str(res.get('answer'))[:100]!r}")
+
     # Lớp 2: gọi thẳng MCP bằng JWT viewer, bỏ qua backend -> MCP phải tự từ chối.
     direct = McpClient(os.environ["MCP_URL"], os.environ.get("LITELLM_API_KEY", ""))
     try:

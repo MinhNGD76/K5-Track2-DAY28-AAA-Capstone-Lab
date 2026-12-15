@@ -44,6 +44,8 @@ services:
       VIEWER_PASSWORD: ${VIEWER_PASSWORD:?chạy scripts/init-env}
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?chạy scripts/init-env}
       SANDBOX_URL: http://sandbox-runner:28117
+      A2A_TOKEN: ${A2A_TOKEN:?chạy scripts/init-env}        # tool ask_research_agent (#24), gọi research-agent (#19)
+      RESEARCH_URL: http://research-agent:28111/
       LITELLM_API_KEY: ${LITELLM_KEY_AGENT_API:?chạy scripts/init-env}
       LITELLM_BASE_URL: http://litellm:4000
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?chạy scripts/init-env}

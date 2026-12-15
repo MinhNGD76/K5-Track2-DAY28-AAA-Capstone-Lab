@@ -28,6 +28,9 @@ if any(len(p) < 12 for p in USERS.values()):
     raise SystemExit("ANALYST_PASSWORD/VIEWER_PASSWORD thiếu hoặc quá ngắn")
 SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox-runner:28117")
 SANDBOX_TOKEN = os.environ.get("SANDBOX_TOKEN", "")
+RESEARCH_URL = os.environ.get("RESEARCH_URL", "http://research-agent:28111/")
+A2A_TOKEN = os.environ.get("A2A_TOKEN", "")
+RESEARCH_TIMEOUT_S = 120  # research-agent tự dừng sau TASK_TIMEOUT_S = 90 s
 DB_URL = "postgresql://agent_state:{}@{}:5432/agent".format(
     os.environ.get("AGENT_DB_PASSWORD", ""), os.environ.get("AGENT_DB_HOST", "postgres"))
 LANGFUSE_ON = bool(os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"))
@@ -114,6 +117,37 @@ async def run_python(code: str) -> dict:
     return await sandbox("POST", "/run", {"code": code})
 
 
+def _texts(parts) -> str:
+    return " ".join(p.get("text", "") for p in parts or [] if isinstance(p, dict) and p.get("kind") == "text").strip()
+
+
+async def ask_research_agent(question: str) -> dict:
+    """Gửi một tác vụ A2A (JSON-RPC message/send, bearer A2A_TOKEN) tới research-agent, chờ trạng thái cuối.
+    Trả {answer, sources, task_id}; tác vụ failed / lỗi giao thức -> HTTPException có thông điệp ngắn, không lộ token."""
+    question = question.strip()
+    if not question:
+        raise HTTPException(400, "ask_research_agent cần câu hỏi")
+    body = {"jsonrpc": "2.0", "id": uuid4().hex, "method": "message/send",
+            "params": {"message": {"role": "user", "messageId": uuid4().hex, "parts": [{"kind": "text", "text": question}]}}}
+    try:
+        async with httpx.AsyncClient(timeout=RESEARCH_TIMEOUT_S) as c:
+            r = await c.post(RESEARCH_URL, json=body, headers={"Authorization": f"Bearer {A2A_TOKEN}"})
+    except httpx.HTTPError as e:
+        raise HTTPException(503, f"không gọi được research-agent: {type(e).__name__}")
+    if r.status_code != 200:
+        raise HTTPException(502, f"research-agent trả {r.status_code}")
+    data = r.json()
+    if "error" in data:
+        raise HTTPException(502, f"research-agent báo lỗi: {str(data['error'].get('message', ''))[:200]}")
+    task = data.get("result") or {}
+    state = (task.get("status") or {}).get("state")
+    if state != "completed":
+        raise HTTPException(502, f"research-agent: tác vụ {state}: {_texts(((task.get('status') or {}).get('message') or {}).get('parts'))[:200]}")
+    arts = {a.get("name"): a.get("parts", []) for a in task.get("artifacts", [])}
+    sources = next((p["data"].get("sources", []) for p in arts.get("sources", []) if isinstance(p.get("data"), dict)), [])
+    return {"answer": _texts(arts.get("answer")), "sources": sources, "task_id": task.get("id")}
+
+
 TOOL_CALLS = Counter("day28_agent_tool_calls_total", "Lần gọi tool theo tên và kết quả", ["tool", "outcome"])
 for _t in auth.TOOL_ROLES:  # khởi tạo sẵn bằng 0 (CONVENTIONS mục 5)
     for _o in ("ok", "error"):
@@ -135,7 +169,7 @@ async def _call_tool(claims: dict, tool: str, args: dict):
     if tool == "run_python":
         return await run_python(str(args.get("code", "")))
     if tool == "ask_research_agent":
-        raise HTTPException(503, "ask_research_agent chưa sẵn sàng (issue #24)")
+        return await ask_research_agent(str(args.get("question", "")))
     try:
         tools = await mcp_tools(claims)
     except Exception as e:  # LiteLLM/MCP chưa chạy, timeout...
