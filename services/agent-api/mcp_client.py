@@ -5,8 +5,9 @@ import anyio
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
-# Tên server trên LiteLLM; tool có dạng "<server>-<tool>". CONVENTIONS mục 3, đang chờ duydang2k4 chốt.
-SERVERS = ("mcp-data", "mcp-knowledge", "mcp-actions")
+# Tên server trong litellm/config.yaml (mcp_servers, #18). LiteLLM v1.111 cấm "-" trong tên server vì "-" nối
+# tên server với tên tool: tool là "mcp_data-read_crm", header JWT là "x-mcp-mcp_data-authorization".
+SERVERS = ("mcp_data", "mcp_knowledge", "mcp_actions")
 CALL_TIMEOUT_S = 30
 
 
