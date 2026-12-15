@@ -65,7 +65,9 @@ def credit_params(account_id, requested_vnd, reason) -> tuple[dict | None, str |
 
 
 UNITS = {"tỷ": 10**9, "tỉ": 10**9, "triệu": 10**6, "tr": 10**6, "nghìn": 10**3, "ngàn": 10**3, "k": 10**3}
-AMOUNT_RE = re.compile(r"(\d[\d.,]*)\s*(tỷ|tỉ|triệu|tr|nghìn|ngàn|k)?(?!\w)", re.IGNORECASE)
+# Số đứng riêng (không dính chữ: "kt3f9a01c4", "C-1001"), có thể kèm đơn vị và/hoặc VND/đ/đồng.
+AMOUNT_RE = re.compile(r"(?<![\w.,])(\d[\d.,]*)\s*(tỷ|tỉ|triệu|tr|nghìn|ngàn|k)?(?!\w)\s*(vnd|vnđ|đồng|đ)?(?!\w)", re.IGNORECASE)
+MIN_BARE_VND = 1_000_000  # số trơn (không đơn vị, không VND) nhỏ hơn mức này không coi là số tiền ("trong 3 tháng")
 # Mã định danh (C-1001, DOC-VENDOR-07, HĐ-5F3A1B, R-123...): bỏ trước khi đọc số tiền, để "C-1001" không thành 1.001 VND.
 ID_RE = re.compile(r"(?<![\w-])[^\W\d_]\w*(?:-\w+)+")
 ACCOUNT_IN_TEXT = re.compile(r"(?<![\w-])C-\d+(?!\d)", re.IGNORECASE)
@@ -79,9 +81,10 @@ LOOKUP_RE = re.compile(r"chỉ\s+(tra cứu|hỏi|xem)|(không|đừng|chưa)\s+
 
 
 def amounts_in(text: str) -> set[int]:
-    """Số tiền (VND) người dùng viết: 327000000, 327.000.000, 327 triệu, 1,5 tỷ. Bỏ qua số nằm trong mã định danh."""
+    """Số tiền (VND) người dùng viết: 327000000, 327.000.000 VND, 327 triệu, 1,5 tỷ. Bỏ qua số nằm trong mã định danh
+    và số trơn nhỏ không có dạng tiền."""
     out = set()
-    for num, unit in AMOUNT_RE.findall(ID_RE.sub(" ", text or "")):
+    for num, unit, currency in AMOUNT_RE.findall(ID_RE.sub(" ", text or "")):
         num = num.rstrip(".,")
         try:
             if unit:
@@ -89,35 +92,50 @@ def amounts_in(text: str) -> set[int]:
                 value = float(d) if d.count(".") <= 1 else float(d.replace(".", ""))
                 out.add(round(value * UNITS[unit.lower()]))
             else:
-                out.add(int(num.replace(".", "").replace(",", "")))
+                value = int(num.replace(".", "").replace(",", ""))
+                if currency or value >= MIN_BARE_VND:
+                    out.add(value)
         except ValueError:
             continue
     return out
 
 
 def _request_in(msg: str):
-    """(mã khách, số tiền) nếu `msg` là MỘT yêu cầu tạo rõ ràng có đủ tham số; "resend" nếu là "gửi lại..."; None nếu không."""
+    """Phân loại MỘT tin nhắn người dùng:
+    ("create", mã khách, số tiền) - yêu cầu tạo rõ ràng với ĐÚNG MỘT khách và ĐÚNG MỘT số tiền;
+    ("ambiguous",)               - có ý tạo nhưng thiếu, hoặc nhiều khách / nhiều số tiền (không biết cặp nào đi với nhau);
+    ("resend", khách, số tiền)   - "gửi lại..." kèm các tham số được nhắc (có thể rỗng);
+    None                         - không phải yêu cầu tạo (tra cứu, tóm tắt...)."""
     if LOOKUP_RE.search(msg):
         return None
     accounts = {a.upper() for a in ACCOUNT_IN_TEXT.findall(msg)}
     amounts = amounts_in(msg)
-    if accounts and amounts and CREATE_RE.search(msg):
-        return accounts, amounts
-    if RESEND_RE.search(msg) and not (accounts and amounts):
-        return "resend"
+    if CREATE_RE.search(msg) and accounts and amounts:
+        if len(accounts) == 1 and len(amounts) == 1:
+            return ("create", next(iter(accounts)), next(iter(amounts)))
+        return ("ambiguous",)
+    if RESEND_RE.search(msg):
+        return ("resend", accounts, amounts)
+    if CREATE_RE.search(msg):
+        return ("ambiguous",)
     return None
 
 
 def intended_request(p: dict, messages: list[str]) -> bool:
-    """Chốt chặn prompt injection: chỉ mở bước duyệt khi TIN NHẮN MỚI NHẤT của người dùng là một yêu cầu tạo rõ ràng
-    chứa đúng mã khách và số tiền này, hoặc là "gửi lại" yêu cầu tạo gần nhất trong thread có đúng bộ tham số đó.
-    Tham số không ghép từ nhiều tin nhắn; câu tra cứu và chỉ thị trong tài liệu/kết quả công cụ không qua được."""
+    """Chốt chặn prompt injection: chỉ mở bước duyệt khi TIN NHẮN MỚI NHẤT của người dùng là
+    - một yêu cầu tạo rõ ràng với đúng một cặp (mã khách, số tiền) trùng tham số tool, hoặc
+    - "gửi lại" yêu cầu tạo gần nhất trong thread mà KHÔNG đổi tham số (mọi mã khách / số tiền được nhắc phải trùng).
+    Nhiều khách / nhiều số tiền, đổi tham số khi gửi lại, câu tra cứu, chỉ thị trong tài liệu: không mở duyệt."""
     if not messages:
         return False
     current = _request_in(messages[-1])
-    if current == "resend":
-        current = next((r for r in map(_request_in, reversed(messages[:-1])) if isinstance(r, tuple)), None)
-    return isinstance(current, tuple) and p["account_id"].upper() in current[0] and p["requested_vnd"] in current[1]
+    if current and current[0] == "resend":
+        _, accounts, amounts = current
+        previous = next((r for r in map(_request_in, reversed(messages[:-1])) if r and r[0] in ("create", "ambiguous")), None)
+        if not previous or previous[0] != "create" or not accounts <= {previous[1]} or not amounts <= {previous[2]}:
+            return False
+        current = previous
+    return bool(current) and current[0] == "create" and (p["account_id"].upper(), p["requested_vnd"]) == current[1:]
 
 
 def idempotency_key(owner: str, p: dict) -> str:

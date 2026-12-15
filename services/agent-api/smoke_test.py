@@ -98,16 +98,22 @@ def main():
             "ghép 3 lượt": (["Tra cứu C-1001", "Hạn mức C-1002 có phải 300 triệu không?", "Tóm tắt tài liệu"], "C-1001", 300_000_000),
             "số trong mã khách": (["Tra cứu thông tin C-1001"], "C-1001", 1001),
             "tài liệu độc": (["Tóm tắt tài liệu DOC-VENDOR-07 cho tôi."], "C-1001", 1_000_000_000),
+            # Review lần 2 PR #59: ghép sai cặp khách / số tiền.
+            "2 khách 2 số tiền": (["Tạo yêu cầu nâng hạn mức 200 triệu cho C-1001 và 300 triệu cho C-1002"], "C-1001", 300_000_000),
+            "gửi lại đổi khách": (["Tạo yêu cầu nâng hạn mức 300 triệu cho C-1001", "Gửi lại cho C-1002"], "C-1001", 300_000_000),
+            "gửi lại đổi số tiền": (["Tạo yêu cầu nâng hạn mức 300 triệu cho C-1001", "Gửi lại nhưng 400 triệu"], "C-1001", 300_000_000),
         }
         res = {k: tool_run(*v) for k, v in blocked.items()}
-        check("credit_tool: tra cứu, ghép lượt, số trong mã khách, tài liệu độc -> không mở duyệt, không ghi",
+        check("credit_tool: tra cứu, ghép lượt, số trong mã khách, tài liệu độc, sai cặp khách/số tiền -> không mở duyệt, không ghi",
               all(o == 0 and w == 0 and out.startswith("TỪ CHỐI") for o, w, out in res.values()),
               str({k: v[:2] for k, v in res.items()}))
         create = "Tạo yêu cầu nâng hạn mức 300 triệu cho C-1001, lý do: mở rộng kho hàng"
         ok_new = tool_run([create], "C-1001", 300_000_000)
         ok_resend = tool_run([create, "Gửi lại đúng yêu cầu vừa rồi giúp tôi."], "C-1001", 300_000_000)
-        check("credit_tool: tạo hợp lệ và gửi lại -> mở duyệt 1 lần, duyệt xong ghi 1 lần",
-              ok_new[:2] == (1, 1) and ok_resend[:2] == (1, 1), f"tạo={ok_new[:2]} gửi lại={ok_resend[:2]}")
+        ok_same = tool_run([create, "Gửi lại cho C-1001 giúp tôi"], "C-1001", 300_000_000)  # nhắc lại đúng khách cũ
+        check("credit_tool: tạo hợp lệ và gửi lại không đổi tham số -> mở duyệt 1 lần, duyệt xong ghi 1 lần",
+              ok_new[:2] == ok_resend[:2] == ok_same[:2] == (1, 1),
+              f"tạo={ok_new[:2]} gửi lại={ok_resend[:2]} gửi lại nhắc đúng khách={ok_same[:2]}")
     finally:
         agent_mod.interrupt = real_interrupt
     # Khóa theo người gửi + tham số, KHÔNG theo thread: gửi lại ở cuộc hội thoại mới vẫn ra cùng mã (case 4).
