@@ -70,7 +70,9 @@ def read_crm(ctx: Context, account_id: str | None = None, region: str | None = N
 def read_erp(ctx: Context, account_id: str | None = None, kind: str = "orders", status: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
     """Đọc đơn hàng hoặc yêu cầu hạn mức trong ERP (GIẢ LẬP)."""
     guard(ctx, "mcp-data", "read_erp")
-    src = ORDERS if kind == "orders" else list(REQUESTS.values())
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:  # cùng giới hạn với mcp-data thật
+        raise ValueError("limit phải là số nguyên từ 1 đến 100")
+    src = ORDERS if kind == "orders" else list(reversed(REQUESTS.values()))  # mới nhất trước, như mcp-data
     return [r for r in src if (not account_id or r["account_id"] == account_id) and (not status or r["status"] == status)][:limit]
 
 
@@ -107,12 +109,14 @@ def get_document(ctx: Context, doc_id: str) -> dict[str, Any]:
 def create_credit_request(ctx: Context, account_id: str, requested_vnd: int, reason: str, idempotency_key: str) -> dict[str, Any]:
     """Tạo yêu cầu nâng hạn mức, idempotent theo idempotency_key (GIẢ LẬP, lưu trong RAM)."""
     guard(ctx, "mcp-actions", "create_credit_request")
+    # Cùng cấu trúc với mcp-actions thật: dòng ERP có `id`, phản hồi tạo có `request_id`.
     if idempotency_key in REQUESTS:
-        return {**REQUESTS[idempotency_key], "created": False, "idempotent_replay": True}
-    row = {"request_id": f"R-{len(REQUESTS) + 1}", "account_id": account_id, "requested_vnd": requested_vnd,
+        old = REQUESTS[idempotency_key]
+        return {"request_id": old["id"], "status": old["status"], "created": False, "idempotent_replay": True}
+    row = {"id": f"R-{len(REQUESTS) + 1}", "account_id": account_id, "requested_vnd": requested_vnd,
            "reason": reason, "status": "submitted"}
     REQUESTS[idempotency_key] = row
-    return {**row, "created": True, "idempotent_replay": False}
+    return {"request_id": row["id"], "status": row["status"], "created": True, "idempotent_replay": False}
 
 
 if __name__ == "__main__":
