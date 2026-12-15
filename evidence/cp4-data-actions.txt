@@ -1,0 +1,26 @@
+2026-12-15 | Data + MCP Data (#16) + MCP Actions (#17) | Docker Compose
+python pipeline/tests/run.py --mcp
+Selected output (direct MCP calls, temporary project):
+Published 0 serving rows 200 totals matched Silver
+Snapshot and replay: {'accounts': 200, 'orders': 2000, 'credit_requests': 300}
+# 17/17 PASS
+MCP snapshot OK: version=0, accounts=200, regions=8
+Published 1 serving rows 201 totals matched Silver
+MCP insert OK: version=1, accounts=201, regions=9
+Published 2 serving rows 201 totals matched Silver
+MCP update OK: version=2, accounts=201, regions=9
+Over-cap: 422, quarantine, publication and Gold unchanged
+MCP invalid OK: version=2, accounts=201, regions=9
+Published 3 serving rows 201 totals matched Silver
+MCP repair OK: version=3, accounts=201, regions=9
+Published 4 serving rows 200 totals matched Silver
+MCP delete OK: version=4, accounts=200, regions=8
+PASS  sau 2 lời gọi bị từ chối: 0 dòng mới trong erp.credit_requests
+PASS  số dòng mới sau 2 lần gọi của analyst: 1
+PASS  5 lời gọi đồng thời cùng khóa -> 1 dòng, 1 created, 4 replay
+PASS  tổng số dòng mới sau cả bài kiểm: 2 (1 khóa tuần tự + 1 khóa đồng thời)
+# 21/21 PASS
+Published 5 serving rows 200 totals matched Silver
+Actions: Silver requests 302 open_requests 0 -> 2
+MCP actions OK: version=5, accounts=200, regions=8
+Quarantine, lineage and metrics OK

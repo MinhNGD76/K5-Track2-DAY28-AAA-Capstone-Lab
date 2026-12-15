@@ -8,7 +8,7 @@ import httpx
 from selftest import call, issue
 
 
-async def verify(phase, account):
+async def verify(phase, account, *ids):
     token = issue("pipeline-test", "viewer")
 
     async def read(tool, **args):
@@ -33,7 +33,17 @@ async def verify(phase, account):
 
     if account:
         crm = await read("read_crm", account_id=account)
-        if phase == "delete":
+        if phase == "actions":
+            analyst = issue("pipeline-test-analyst", "analyst")
+            error, requests, text = await call(analyst, "read_erp", {
+                "kind": "credit_requests", "account_id": account, "limit": 100})
+            assert not error, text[:160]
+            assert {r["id"] for r in requests if r["status"] == "submitted"} >= set(ids)
+            single = await read("query_gold", account_id=account)
+            assert single["gold_version"] == version
+            assert single["rows"] == [r for r in gold["rows"] if r["account_id"] == account]
+            assert single["rows"][0]["open_requests"] == sum(r["status"] == "submitted" for r in requests)
+        elif phase == "delete":
             error, _, text = await call(token, "query_gold", {"account_id": account})
             assert not crm and error and account in text
             assert all(row["account_id"] != account for row in gold["rows"])

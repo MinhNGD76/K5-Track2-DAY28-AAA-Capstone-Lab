@@ -25,12 +25,12 @@ def run(with_mcp=False):
     extra = []
     if with_mcp:
         os.environ["JWT_SECRET"] = secrets.token_hex(32)
-        # Compose validates all Gateway variables even though only mcp-data starts.
+        # Compose validates all Gateway variables even for direct MCP tests.
         for key in ("MASTER_KEY", "KEY_AGENT_API", "KEY_RESEARCH", "KEY_PIPELINE", "KEY_MCP_KNOWLEDGE"):
             os.environ["LITELLM_" + key] = "sk-" + secrets.token_hex(16)
         cdc.COMPOSE.extend(["-f", "../compose.gateway.yml", "-f", "../pipeline/tests/mcp.yaml",
                             "--profile", "agents"])
-        extra.append("mcp-data")
+        extra.extend(["mcp-data", "mcp-actions"])
     for name in ("PG_ADMIN_PASSWORD", "CDC_PASSWORD", "INGEST_DB_PASSWORD", "APP_DB_PASSWORD",
                  "AIRFLOW_DB_PASSWORD", "LITELLM_DB_PASSWORD", "LANGFUSE_DB_PASSWORD",
                  "AGENT_DB_PASSWORD", "QDRANT_API_KEY", "MINIO_ROOT_PASSWORD", "PIPELINE_TOKEN"):
@@ -62,6 +62,8 @@ def run(with_mcp=False):
             check(phase, account, cdc.sql(query + " RETURNING credit_vnd"))
             if with_mcp:
                 check_mcp(phase, account)
+        if with_mcp:
+            check_actions()
         check("quarantine")
     except Exception:
         print(cdc.compose("logs", "--tail", "50", "pipeline"))
@@ -70,12 +72,28 @@ def run(with_mcp=False):
         cdc.compose("down", "-v", "--timeout", "10", "--rmi", "local")
 
 
-def check_mcp(phase, account=""):
-    print(cdc.compose("exec", "-T", "mcp-data", "python", "-", phase, account,
+def check_actions():
+    def requests():
+        return json.loads(cdc.sql("SELECT json_object_agg(id, account_id) FROM erp.credit_requests"))
+
+    before = requests()
+    print(cdc.compose("exec", "-T", "mcp-actions", "python", "selftest.py"), flush=True)
+    after = requests()
+    ids = sorted(after.keys() - before.keys())
+    # The Gateway self-test submits two distinct keys, each retried for the same customer.
+    assert len(ids) == 2 and before.items() <= after.items()
+    account = after[ids[0]]
+    assert after[ids[1]] == account
+    check("actions", account, json.dumps(ids))
+    check_mcp("actions", account, *ids)
+
+
+def check_mcp(phase, account="", *ids):
+    print(cdc.compose("exec", "-T", "mcp-data", "python", "-", phase, account, *ids,
                       data=Path(__file__).with_name("check_mcp.py").read_bytes()), flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mcp", action="store_true", help="Verify the MCP Data service against published Gold")
+    parser.add_argument("--mcp", action="store_true", help="Verify MCP Actions and MCP Data against published Gold")
     run(parser.parse_args().mcp)
