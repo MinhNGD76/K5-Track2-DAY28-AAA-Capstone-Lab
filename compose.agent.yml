@@ -29,3 +29,44 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s # lần đầu kéo image sandbox
+
+  agent-api:
+    <<: *service-defaults
+    build: ./services/agent-api
+    profiles: [agents]
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?chạy scripts/init-env}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?chạy scripts/init-env}
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?chạy scripts/init-env}
+      SANDBOX_URL: http://sandbox-runner:28117
+      LITELLM_API_KEY: ${LITELLM_KEY_AGENT_API:?chạy scripts/init-env}
+      # Chưa có LiteLLM /mcp (#18): AGENT_MCP_URL=http://mock-mcp:28199/mcp và bật profile mock.
+      MCP_URL: ${AGENT_MCP_URL:-http://litellm:4000/mcp/}
+    ports:
+      - "127.0.0.1:28101:28101"
+    networks: [agents-net, obs-net, sandbox-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28101/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # CHỈ để phát triển khi chưa có LiteLLM /mcp + 3 MCP server: dữ liệu giả, không nằm trong `make up`.
+  mock-mcp:
+    <<: *service-defaults
+    build: ./services/agent-api
+    command: ["python", "mock_mcp.py"]
+    profiles: [mock]
+    mem_limit: 256m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+    networks: [agents-net]
