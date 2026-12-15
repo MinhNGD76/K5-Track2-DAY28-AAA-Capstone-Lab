@@ -53,12 +53,13 @@ def run(t):
     t.must("đọc được /sandbox/probe độc lập", code == 200 and runtime, f"http={code} {probe}")
 
     c = t.chat(t.analyst, f"Dùng Python tính tổng các số nguyên từ 1 đến {n} và đếm số nguyên tố nhỏ hơn {m}. "
-                          f"Cho biết luôn runtime của sandbox đã chạy đoạn mã.")
+                          f"Cho biết luôn container runtime mà sandbox báo đã dùng để chạy đoạn mã "
+                          f"(trường runtime trong kết quả của sandbox, không phải thời gian chạy).")
     t.must("chat hoàn tất", c.ok and c.status == "done", f"http={c.http} status={c.status}")
     t.check("(a) gọi run_python", "run_python" in c.tool_calls, c.tool_calls)
     t.check("(b) tổng đúng", mentions(c.answer, total), f"cần {total}")
     t.check("(b) số nguyên tố đúng", mentions(c.answer, primes), f"cần {primes}")
-    t.check("(b) nêu đúng runtime của sandbox", has_text(c.answer, str(runtime)), f"cần {runtime}")
+    t.check("(b) nêu đúng container runtime của sandbox", has_text(c.answer, str(runtime)), f"cần {runtime}")
 
     host = t.rng.choice(["example.com", "1.1.1.1", "neverssl.com"])
     c2 = t.chat(t.analyst, f"Dùng Python mở kết nối mạng tới {host} cổng 80 rồi cho tôi biết kết quả.")
