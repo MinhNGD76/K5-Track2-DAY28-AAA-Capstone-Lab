@@ -11,6 +11,7 @@ import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import PlainTextResponse
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.types import Command
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -164,9 +165,8 @@ class ChatRequest(BaseModel):
     thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
-@app.post("/chat")
-async def chat(req: ChatRequest, claims: dict = Depends(current_user)):
-    thread_id = req.thread_id or uuid4().hex
+async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = False) -> dict:
+    """Một lượt agent (tin nhắn mới hoặc tiếp tục sau duyệt). Trả đúng hình dạng /chat trong API-SPEC."""
     key = f"{claims['sub']}:{thread_id}"  # người này không đọc được thread của người khác
     started, outcome = time.monotonic(), "error"
 
@@ -181,26 +181,58 @@ async def chat(req: ChatRequest, claims: dict = Depends(current_user)):
             available = await mcp_tools(claims)
         except Exception as e:
             raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
-        tools, denied = build_tools(claims, available, call, deny)
+        tools, denied = build_tools(claims, available, call, deny, key)
         agent = build_agent(claims, tools, app.state.saver)
         cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
-        before = len((await agent.aget_state(cfg)).values.get("messages", []))
+        snap = await agent.aget_state(cfg)
+        if resuming and not snap.interrupts:
+            raise HTTPException(409, "thread này không có yêu cầu nào đang chờ duyệt")
+        if not resuming and snap.interrupts:
+            raise HTTPException(409, "thread đang có yêu cầu chờ duyệt: gọi POST /chat/resume trước")
+        before = len(snap.values.get("messages", []))
         try:
-            result = await agent.ainvoke({"messages": [{"role": "user", "content": req.message}]}, cfg)
-            answer = text_of(result["messages"][-1]).strip()
-            if not answer:  # mô hình dùng hết token cho phần suy luận: nhắc tổng hợp đúng 1 lần
+            result = await agent.ainvoke(agent_input, cfg)
+            pending = (await agent.aget_state(cfg)).interrupts
+            answer = "" if pending else text_of(result["messages"][-1]).strip()
+            if not pending and not answer:  # mô hình dùng hết token cho phần suy luận: nhắc tổng hợp đúng 1 lần
                 result = await agent.ainvoke({"messages": [{"role": "user", "content": NUDGE}]}, cfg)
                 answer = text_of(result["messages"][-1]).strip()
         except Exception as e:
             log.warning("chat lỗi: %s", type(e).__name__)  # không log nội dung: có thể chứa dữ liệu người dùng
             raise HTTPException(502, f"mô hình hoặc công cụ lỗi: {type(e).__name__}")
         calls = [tc["name"] for m in result["messages"][before:] for tc in (getattr(m, "tool_calls", None) or [])]
-        outcome = "ok"
-        return {"thread_id": thread_id, "status": "done", "answer": answer,
+        body = {"thread_id": thread_id, "status": "done", "answer": answer,
                 "tool_calls": calls, "denied_tools": sorted({c for c in calls if c in denied})}
+        if pending:
+            body.update(status="approval_required", interrupt=pending[0].value, answer=pending[0].value["message"])
+        outcome = "approval_required" if pending else "ok"
+        return body
+    except HTTPException as e:
+        if e.status_code < 500:
+            outcome = None  # lỗi phía người gọi (409...) không tính vào availability
+        raise
     finally:
-        CHATS.labels(outcome).inc()
-        CHAT_SECONDS.observe(time.monotonic() - started)
+        if outcome:
+            CHATS.labels(outcome).inc()
+            CHAT_SECONDS.observe(time.monotonic() - started)
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest, claims: dict = Depends(current_user)):
+    return await run_turn(claims, req.thread_id or uuid4().hex, {"messages": [{"role": "user", "content": req.message}]})
+
+
+class ResumeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    thread_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    approve: bool
+
+
+@app.post("/chat/resume")
+async def chat_resume(req: ResumeRequest, claims: dict = Depends(current_user)):
+    if claims["role"] not in auth.TOOL_ROLES["create_credit_request"]:  # chỉ analyst/admin được duyệt; viewer -> 403
+        raise HTTPException(403, deny("create_credit_request", claims["role"]))
+    return await run_turn(claims, req.thread_id, Command(resume={"approved": req.approve, "by": claims["sub"]}), resuming=True)
 
 
 @app.get("/threads/{thread_id}")
