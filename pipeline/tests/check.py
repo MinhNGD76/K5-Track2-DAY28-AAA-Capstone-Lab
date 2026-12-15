@@ -126,6 +126,35 @@ if phase == "init":
     assert urlopen(url + "/health").status == 200
     step("bronze", "wrong", 401)
     step("silver", status=500)
+elif phase == "documents":
+    import tempfile
+    from pathlib import Path
+    import documents
+    from lake import Lake
+    from quality import ContractViolation
+
+    lake = Lake()
+    source = json.loads(documents.SOURCE.read_text(encoding="utf-8"))
+    step("docs_bronze")
+    step("docs_silver")
+    step("docs_contract")
+    version = lake.delta(documents.BRONZE).version()
+    approval = lake.get(documents.APPROVED)
+    with tempfile.TemporaryDirectory() as tmp:
+        documents.SOURCE = Path(tmp) / "duplicate.json"
+        for duplicate in (source[0], {**source[0], "content": "conflicting revision"}):
+            documents.SOURCE.write_text(json.dumps(source + [duplicate]), encoding="utf-8")
+            try:
+                documents.docs_bronze(lake)
+            except ContractViolation as exc:
+                assert exc.args[0] == {"documents_unique": 1}
+            else:
+                raise AssertionError("Duplicate document ID accepted")
+            assert lake.delta(documents.BRONZE).version() == version
+            assert lake.get(documents.APPROVED) == approval
+    assert len(objects("quarantine/contract/docs-")) == 2
+    assert not step("docs_bronze")["changed"]
+    print("Documents OK: duplicate IDs rejected, Bronze and approval unchanged")
 elif phase == "snapshot":
     counts = json.loads(sys.argv[2])
     producer = Producer({"bootstrap.servers": "kafka:9092"})

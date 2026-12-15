@@ -66,6 +66,7 @@ def run(with_mcp=False):
         if with_mcp:
             check_actions()
         check("quarantine")
+        check("documents")
     except Exception:
         print(cdc.compose("logs", "--tail", "50", "pipeline"))
         raise
