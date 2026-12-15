@@ -11,6 +11,12 @@ Ran 3 tests in 0.770s
 
 OK
 
+Đối chiếu bổ sung trên b8c8372. Tính SHA-256 trực tiếp trên các byte
+stdout của python data/seed.py --seed N và so với mã in ra stderr.
+Seed 42, lượt 1: 9e7605f0b42b88e18b3df7b75455ca2789b178b791b799f9ba7b5ea6167ce47a
+Seed 42, lượt 2: 9e7605f0b42b88e18b3df7b75455ca2789b178b791b799f9ba7b5ea6167ce47a
+Seed 43, lượt 1: 967b5c2db59c02888c4dfc14ad8f606ff8b3cc77156e853017e030645ad84e51
+
 python -X utf8 -u pipeline/tests/run.py --mcp
 PostgreSQL, Kafka, Debezium, MinIO, pipeline, MCP Data và MCP Actions.
 48 valid documents
