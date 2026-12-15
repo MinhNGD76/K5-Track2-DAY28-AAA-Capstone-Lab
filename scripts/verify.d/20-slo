@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# CP6: cú pháp cấu hình Prometheus + kiểm luật SLO bằng promtool (không cần dựng hệ),
+# rồi nếu Prometheus đang chạy: đếm target up và trạng thái luật.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+dir=observability/prometheus
+img=prom/prometheus:v3.5.0
+pt() { docker run --rm --entrypoint promtool -v "$PWD/$dir:/p:ro" -w /p "$img" "$@"; }
+
+pt check config --syntax-only prometheus.yml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
+pt check rules slo.yaml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
+pt test rules slo_test.yaml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
+
+if curl -fsS -m 3 http://127.0.0.1:28106/-/ready >/dev/null 2>&1; then
+  tg=$(curl -fsS http://127.0.0.1:28106/api/v1/targets)
+  up=$(jq '[.data.activeTargets[] | select(.health=="up")] | length' <<<"$tg")
+  total=$(jq '.data.activeTargets | length' <<<"$tg")
+  echo "  target up: $up/$total"
+  jq -r '.data.activeTargets[] | select(.health!="up") | "  DOWN \(.labels.job): \(.lastError)"' <<<"$tg" | cut -c1-140
+  curl -fsS http://127.0.0.1:28106/api/v1/rules | jq -r '.data.groups[].rules[] | select(.type=="alerting") | "  \(.name): \(.state)"'
+else
+  echo "  (Prometheus chưa chạy, bỏ qua phần kiểm trực tiếp)"
+fi

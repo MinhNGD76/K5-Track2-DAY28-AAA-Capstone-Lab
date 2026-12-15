@@ -7,4 +7,33 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
-services: {}
+# Khóa Qdrant cho scrape /metrics: mount thành file, không nằm trong cấu hình Prometheus.
+secrets:
+  qdrant_api_key:
+    environment: QDRANT_API_KEY
+
+services:
+  prometheus:
+    <<: *service-defaults
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/slo.yaml:/etc/prometheus/slo.yaml:ro
+      - prometheus-data:/prometheus
+    secrets: [qdrant_api_key]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:28106:9090"
+    # Cần thấy mọi mạng có target để scrape (docs/CONVENTIONS.md mục 1).
+    networks: [obs-net, core-net, agents-net, sandbox-net]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s

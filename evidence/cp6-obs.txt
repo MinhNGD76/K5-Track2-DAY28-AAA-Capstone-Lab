@@ -1,0 +1,29 @@
+# CP6 (phần Prometheus + SLO, issue #26): đầu ra thật
+# Máy tích hợp, 2026-12-15 10:15 UTC. Mới 2/10 target chạy (qdrant, prometheus); 8 target còn lại chờ service của Gateway/Agent/Data.
+
+$ make verify  (phần 20-slo)
+== scripts/verify.d/20-slo
+  SUCCESS: prometheus.yml is valid prometheus config file syntax
+  SUCCESS: 9 rules found
+  SUCCESS
+  target up: 2/10
+  DOWN agent-api: Get "http://agent-api:28101/metrics": dial tcp: lookup agent-api on 127.0.0.11:53: no such host
+  DOWN litellm: Get "http://litellm:4000/metrics/": dial tcp: lookup litellm on 127.0.0.11:53: no such host
+  DOWN mcp-actions: Get "http://mcp-actions:28114/metrics": dial tcp: lookup mcp-actions on 127.0.0.11:53: no such host
+  DOWN mcp-data: Get "http://mcp-data:28112/metrics": dial tcp: lookup mcp-data on 127.0.0.11:53: no such host
+  DOWN mcp-knowledge: Get "http://mcp-knowledge:28113/metrics": dial tcp: lookup mcp-knowledge on 127.0.0.11:53: no such host
+  DOWN pipeline: Get "http://pipeline:28116/metrics": dial tcp: lookup pipeline on 127.0.0.11:53: no such host
+  DOWN research-agent: Get "http://research-agent:28111/metrics": dial tcp: lookup research-agent on 127.0.0.11:53: no such host
+  DOWN sandbox-runner: Get "http://sandbox-runner:28117/metrics": dial tcp: lookup sandbox-runner on 127.0.0.11:53: no such host
+  ChatAvailabilityLow: inactive
+  ChatLatencyP95High: inactive
+  PipelineStalled: firing
+  PipelineErrors: inactive
+  ScrapeDown: firing
+
+$ docker compose stop qdrant; chờ 85 giây
+  ScrapeDown job=qdrant state=firing
+
+$ docker compose start qdrant; chờ 30 giây
+  số cảnh báo còn lại của qdrant: 0
+  up{job=qdrant} = 1

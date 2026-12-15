@@ -1,0 +1,132 @@
+# Kiểm luật SLO bằng promtool (không cần dựng hệ):  scripts/verify.d/20-slo
+# Mỗi ca nêu lý do. Ca "nhàn rỗi" bảo vệ nguyên tắc: không báo sai khi không ai dùng.
+rule_files:
+  - slo.yaml
+evaluation_interval: 1m
+
+tests:
+  - name: nhan-roi-khong-bao-sai
+    # Không có lượt chat nào, pipeline vẫn đập nhịp tim bronze mỗi phút trong 2 giờ.
+    interval: 1m
+    input_series:
+      - series: 'day28_pipeline_steps_total{step="bronze",outcome="ok"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - {eval_time: 90m, alertname: ChatAvailabilityLow, exp_alerts: []}
+      - {eval_time: 90m, alertname: ChatLatencyP95High, exp_alerts: []}
+      - {eval_time: 90m, alertname: PipelineStalled, exp_alerts: []}
+      - {eval_time: 90m, alertname: PipelineErrors, exp_alerts: []}
+
+  - name: chat-loi-nhieu-thi-bao
+    # 60 ok + 60 error trong giờ (50% thành công) => dưới 99% và đủ mẫu.
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="ok"}'
+        values: '0+1x120'
+      - series: 'day28_agent_chats_total{outcome="error"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ChatAvailabilityLow
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "Tỉ lệ chat thành công 1 giờ dưới 99%"
+              description: "Availability 50% trên ít nhất 10 lượt chat."
+
+  - name: it-mau-khong-bao
+    # 3 lượt chat/giờ, đều lỗi: chưa đủ 10 lượt nên không báo.
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="error"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - {eval_time: 70m, alertname: ChatAvailabilityLow, exp_alerts: []}
+
+  - name: waiting-approval-tinh-la-thanh-cong
+    # Mọi lượt đều chờ duyệt người: availability phải là 100%.
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="approval_required"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - {eval_time: 90m, alertname: ChatAvailabilityLow, exp_alerts: []}
+
+  - name: p95-cham-thi-bao
+    # Mỗi phút 1 lượt, tất cả mất giữa 10 và 30 giây => p95 nội suy > 20 giây, có >= 5 lượt/5 phút.
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chat_seconds_bucket{le="10"}'
+        values: '0+0x60'
+      - series: 'day28_agent_chat_seconds_bucket{le="30"}'
+        values: '0+1x60'
+      - series: 'day28_agent_chat_seconds_bucket{le="+Inf"}'
+        values: '0+1x60'
+      - series: 'day28_agent_chats_total{outcome="ok"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ChatLatencyP95High
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "p95 thời gian một lượt chat vượt 20 giây"
+              description: "p95 5 phút = 29s trên ít nhất 5 lượt chat."
+
+  - name: pipeline-dung-thi-bao-va-hoi-phuc
+    # Nhịp tim 30 phút rồi ngừng 60 phút, sau đó đập lại.
+    interval: 1m
+    input_series:
+      - series: 'day28_pipeline_steps_total{step="bronze",outcome="ok"}'
+        values: '0+1x30 29x60 30+1x30'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: PipelineStalled, exp_alerts: []}
+      - eval_time: 60m
+        alertname: PipelineStalled
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "Pipeline không còn chạy: bước bronze không có lần ok nào trong 15 phút"
+      - {eval_time: 105m, alertname: PipelineStalled, exp_alerts: []}
+
+  - name: pipeline-chua-tung-chay-thi-bao
+    # Không có series nào của bronze: absent_over_time bắt được.
+    interval: 1m
+    input_series:
+      - series: 'up{job="agent-api"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PipelineStalled
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "Pipeline không còn chạy: bước bronze không có lần ok nào trong 15 phút"
+
+  - name: pipeline-loi-thi-bao-theo-buoc
+    interval: 1m
+    input_series:
+      - series: 'day28_pipeline_steps_total{step="contract",outcome="error"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PipelineErrors
+        exp_alerts:
+          - exp_labels: {severity: ticket, step: contract}
+            exp_annotations:
+              summary: "Bước contract của pipeline lỗi trong 10 phút qua"
+
+  - name: scrape-down-sau-1-phut
+    interval: 30s
+    input_series:
+      - series: 'up{job="pipeline",instance="pipeline:28116"}'
+        values: '1 1 1 0 0 0 0 0 0 1 1 1'
+    alert_rule_test:
+      - {eval_time: 1m, alertname: ScrapeDown, exp_alerts: []}
+      - eval_time: 3m
+        alertname: ScrapeDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: pipeline, instance: "pipeline:28116"}
+            exp_annotations:
+              summary: "Target pipeline (pipeline:28116) không scrape được"
+      - {eval_time: 5500ms, alertname: ScrapeDown, exp_alerts: []}
