@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Kiểm khung compose theo giao ước (docs/CONVENTIONS.md, docs/COMPOSE.md):
+#   1. `docker compose config` hợp lệ
+#   2. mọi cổng publish bind 127.0.0.1
+#   3. mọi service có mem_limit và có profile
+# Dùng cho `make verify`. Thoát mã khác 0 nếu có vi phạm.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Gom mọi profile để `config` hiện đủ service (bỏ qua COMPOSE_PROFILES hiện hành).
+cfg=$(docker compose --profile '*' config --format json)
+fail=0
+
+bad_ports=$(jq -r '.services | to_entries[] | .key as $s | (.value.ports // [])[] | select((.host_ip // "") != "127.0.0.1") | "\($s): cổng \(.published) không bind 127.0.0.1"' <<<"$cfg")
+no_mem=$(jq -r '.services | to_entries[] | select(.value.mem_limit == null) | "\(.key): thiếu mem_limit"' <<<"$cfg")
+no_profile=$(jq -r '.services | to_entries[] | select((.value.profiles // []) | length == 0) | "\(.key): thiếu profile"' <<<"$cfg")
+
+for msg in "$bad_ports" "$no_mem" "$no_profile"; do
+  if [ -n "$msg" ]; then echo "$msg"; fail=1; fi
+done
+
+n=$(jq '.services | length' <<<"$cfg")
+if [ "$fail" -eq 0 ]; then echo "compose OK: $n service, cổng/mem_limit/profile đúng giao ước"; fi
+exit "$fail"

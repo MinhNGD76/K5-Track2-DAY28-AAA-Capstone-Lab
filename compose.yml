@@ -1,0 +1,37 @@
+# Khung compose của hệ vin-day28 (trưởng nhóm giữ file này). Cách thêm service: docs/COMPOSE.md.
+#
+# Các file được ghép qua biến COMPOSE_FILE trong .env (scripts/init-env sinh từ .env.example):
+#   compose.yml               khung: tên project, mạng, volume (file này, không chứa service)
+#   compose.core.yml          trưởng nhóm: minio, qdrant, ...
+#   compose.data.yml          Data: postgres, kafka, connect, airflow, pipeline, ...
+#   compose.gateway.yml       Gateway/Tools: vllm-embedding, litellm, mcp-*, research-agent
+#   compose.agent.yml         Agent: agent-api, sandbox-runner
+#   compose.observability.yml trưởng nhóm: prometheus, grafana, clickhouse, redis, langfuse-*
+#   compose.dev-lite.yml      override cho máy yếu (xem docs/COMPOSE.md)
+# Mỗi người chỉ sửa file của mình để PR không xung đột.
+name: vin-day28
+
+# Tên mạng và vai trò: docs/CONVENTIONS.md mục 1.
+networks:
+  core-net: {}
+  agents-net: {}
+  obs-net: {}
+  sandbox-net:
+    internal: true # chỉ sandbox-runner và agent-api; không ra Internet
+  models:
+    internal: true # chỉ litellm và vllm-embedding
+
+# Volume có tên (dữ liệu bền). Khai báo sẵn, service nào dùng thì tham chiếu.
+volumes:
+  pg-data: {}
+  kafka-data: {}
+  minio-data: {}
+  qdrant-data: {}
+  airflow-logs: {}
+  clickhouse-data: {}
+  redis-data: {}
+  prometheus-data: {}
+  grafana-data: {}
+  tei-cache: {}
+
+services: {}

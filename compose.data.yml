@@ -1,0 +1,10 @@
+# Chủ file: Data. Service dự kiến: postgres, kafka, connect, register-cdc, airflow, pipeline.
+# Mẫu một service và quy tắc (profile, mem_limit, healthcheck, cổng 127.0.0.1): docs/COMPOSE.md.
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services: {}
