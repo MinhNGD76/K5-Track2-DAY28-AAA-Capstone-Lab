@@ -80,3 +80,26 @@ MCP actions OK: version=5, accounts=200, regions=8
 Quarantine, lineage and metrics OK
 Documents OK: duplicate IDs rejected, Bronze and approval unchanged
 Exit code 0
+
+5. Regression sau khi #58 và #60 vào main (10079b1)
+Không có .env hoặc .llm.env tại gốc repo. Trước bản sửa, Compose dừng
+khi đọc research-agent vì thiếu A2A_TOKEN. Sau khi cấp token tạm trong
+tiến trình chạy test, docker compose config -q trả mã 0. Bài thử dưới
+đây gọi trực tiếp MCP Data và MCP Actions, không khởi động research-agent.
+
+python -X utf8 -u pipeline/tests/run.py --mcp
+Connector and task RUNNING
+# 17/17 PASS
+MCP snapshot OK: version=0, accounts=200, regions=8
+MCP insert OK: version=1, accounts=201, regions=9
+MCP update OK: version=2, accounts=201, regions=9
+Over-cap: 422, quarantine, publication and Gold unchanged
+MCP invalid OK: version=2, accounts=201, regions=9
+MCP repair OK: version=3, accounts=201, regions=9
+MCP delete OK: version=4, accounts=200, regions=8
+# 21/21 PASS
+Actions: Silver requests 302 open_requests 0 -> 2
+MCP actions OK: version=5, accounts=200, regions=8
+Quarantine, lineage and metrics OK
+Documents OK: duplicate IDs rejected, Bronze and approval unchanged
+Exit code 0

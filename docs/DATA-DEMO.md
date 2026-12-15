@@ -2,7 +2,7 @@
 
 ## Trước buổi demo
 
-Chạy lệnh sau từ gốc repo trên máy có Docker Compose. Lần đầu cần thời gian tải image. Project thử nghiệm có PostgreSQL và volume riêng, tự dọn sau khi chạy. Không cần khóa chat. Mở terminal đủ rộng để thấy cả dòng `Demo`.
+Chạy lệnh sau từ gốc repo trên máy có Docker Compose. Lần đầu cần thời gian tải image. Project thử nghiệm có PostgreSQL và volume riêng, tự dọn sau khi chạy. Trên bản clone mới, lệnh này tự cấp các khóa tạm, kể cả `A2A_TOKEN` để Compose đọc được cấu hình Gateway. Không cần `.env`, `.llm.env` hay dịch vụ research-agent cho bài thử này. Mở terminal đủ rộng để thấy cả dòng `Demo`.
 
 ```bash
 python -X utf8 -u pipeline/tests/run.py --mcp
@@ -31,14 +31,30 @@ Trên máy tích hợp dùng dữ liệu thử, chọn một khách đang tồn 
 
 ## Kiểm tra nhanh khi tìm tài liệu trả 502
 
-Trên hệ đang chạy, từ Bash tại gốc repo, dùng lệnh chỉ đọc dưới đây. Script đăng nhập analyst trong container, gọi `/tools/call` và đối chiếu kết quả tìm kiếm với nội dung lấy theo mã.
+Phần này cần hệ tích hợp đang chạy. Khi dựng hệ từ bản clone mới, dùng `scripts/init-env` để tạo `.env` và kiểm tra `.llm.env`. Nếu chỉ chuẩn bị cấu hình mà chưa dùng mô hình chat, có thể dùng `scripts/init-env --skip-llm`. Lệnh đó không khởi động dịch vụ.
+
+Từ Bash tại gốc repo, dùng lệnh chỉ đọc dưới đây. Script đăng nhập analyst trong container, gọi `/tools/call` và đối chiếu kết quả tìm kiếm với nội dung lấy theo mã.
 
 ```bash
 docker compose exec -T agent-api python - < pipeline/tests/knowledge_live.py
 ```
 
-- Nếu lỗi ở `embed`, kiểm tra LiteLLM, khóa của MCP Knowledge, TEI ở profile lite hoặc vLLM ở profile full. Đợi dịch vụ embedding sẵn sàng. API health của Agent chưa xác nhận được bước này.
+- Nếu gặp `ReadTimeout` khi gọi `embed`, kiểm tra LiteLLM, khóa của MCP Knowledge và dịch vụ embedding như bên dưới. API health của Agent chưa xác nhận được bước này.
 - Nếu thiếu collection `docs`, kiểm tra bốn task của `day28_documents`. Đợi `docs_embed` hoàn tất rồi chạy lại phép thử. Kiểm tra lỗi contract trước khi thử nạp lại.
 - Nếu cả hai truy vấn đạt mà chat vẫn thiếu trích dẫn, kiểm tra `tool_calls` và câu trả lời trong trace. Phép thử chỉ đọc không đánh giá khả năng chống prompt injection của mô hình.
+
+### Kiểm tra embedding khi dịch vụ khởi động lại liên tục
+
+Với profile full, chạy các lệnh sau. Với profile lite, thay `vllm-embedding` bằng `tei-embedding`.
+
+```bash
+docker compose ps -a vllm-embedding
+docker compose ps -aq vllm-embedding | xargs -r docker inspect --format 'restarts={{.RestartCount}} status={{.State.Status}}'
+docker compose logs --tail 80 vllm-embedding
+```
+
+Nếu số lần khởi động lại tiếp tục tăng, xem lỗi khởi động đầu tiên. Trên máy tích hợp dùng MiniLM, nhóm từng gặp giới hạn 128 token khi cấu hình 512 và thiếu bộ nhớ chia sẻ (cần 160 MiB, chỉ có 64 MiB). Nếu log báo cùng lỗi, gửi cấu hình `--max-model-len` và `shm_size` cho người phụ trách Gateway. Che khóa trước khi chia sẻ log.
+
+Khi embedding đã hoạt động, kiểm tra lại `docs_embed` và chạy lại phép thử chỉ đọc.
 
 [Kết quả đối chiếu từng bước](../evidence/cp5-data-integration.txt)
