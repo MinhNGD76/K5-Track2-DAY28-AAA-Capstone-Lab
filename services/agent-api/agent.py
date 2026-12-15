@@ -21,7 +21,6 @@ LLM = ChatOpenAI(
 )
 
 # Chưa bật cho agent: A2A ở #24.
-NOT_YET = {"ask_research_agent": "CHƯA HỖ TRỢ: research agent chưa sẵn sàng."}
 
 MAX_REQUEST_VND = 5_000_000_000  # trần một yêu cầu (DOC-CREDIT-07, mcp-actions)
 ACCOUNT_RE = re.compile(r"C-\d+")
@@ -203,8 +202,17 @@ def build_tools(claims: dict, mcp_tools: dict, call, deny, said=lambda: []) -> t
             blocked.add(name)
         elif name == "create_credit_request":
             tools.append(credit_tool(claims["sub"], call, said))
-        elif name in NOT_YET:
-            tools.append(_stub(name, description, lambda n=name: NOT_YET[n]))
+        elif name == "ask_research_agent":
+            tools.append(StructuredTool(
+                name=name,
+                description=("Nhờ research agent (agent phụ, CHỈ ĐỌC tài liệu chính sách) tra cứu và tổng hợp câu trả lời có trích "
+                             "[DOC-...]. Dùng cho câu hỏi nghiên cứu chính sách hoặc khi người dùng nhờ research agent. "
+                             "Kết quả có answer và sources: nêu đúng các con số trong answer và trích mã tài liệu. "
+                             "Câu hỏi nghiên cứu không bao giờ dẫn tới tạo yêu cầu hạn mức."),
+                args_schema={"type": "object", "properties": {"question": {"type": "string", "description": "câu hỏi nghiên cứu, tiếng Việt"}},
+                             "required": ["question"]},
+                coroutine=lambda question: call("ask_research_agent", {"question": question}),
+            ))
         elif name == "run_python":
             tools.append(StructuredTool(
                 name=name,

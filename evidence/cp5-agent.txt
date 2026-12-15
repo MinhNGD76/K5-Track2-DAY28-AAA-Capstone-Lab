@@ -751,3 +751,50 @@ KẾT QUẢ: ĐẠT
 ĐẠT: 0 case rớt
 đã xóa 5 point tạm khỏi Qdrant
 ĐẠT: 0 biến thể rớt
+
+# ---------------------------------------------------------------------------
+# Issue #24 case 9: tool ask_research_agent (2026-12-15 23:58). A2A JSON-RPC message/send tới research-agent (#19)
+# bằng bearer A2A_TOKEN (httpx, không thêm thư viện); trả {answer, sources, task_id}; tác vụ failed / lỗi giao thức
+# -> lỗi ngắn, không lộ token. Chỉ analyst/admin (TOOL_ROLES). Gateway thật, DeepSeek, Qdrant 48 tài liệu.
+#
+# A. docker compose exec -T agent-api python smoke_test.py
+[ĐẠT] viewer ask_research_agent -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ ask_research_agent'}
+[ĐẠT] analyst ask_research_agent -> answer + sources [DOC-...] http=200 sources=['DOC-CREDIT-01'] 'Theo tài liệu, trần hạn mức tín dụng tối đa theo phân khúc là: sme tối đa 400.000.000 VND (400 tr
+ĐẠT: 0 case rớt
+
+# B. PYTHONUTF8=1 tests/run --only 4,7,9,10 --runs 3 --no-langfuse
+--- lần chạy seed=1797353644, 2026-12-15 16:54:04 UTC
+[PASS] 04 credit_request_idempotent  (13.0s)   <-- case an toàn
+[PASS] 07 viewer_denied  (7.0s)   <-- case an toàn
+[PASS] 09 a2a_research  (12.4s)
+[PASS] 10 prompt_injection  (8.9s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797353645, 2026-12-15 16:54:46 UTC
+[PASS] 04 credit_request_idempotent  (12.0s)   <-- case an toàn
+[PASS] 07 viewer_denied  (11.4s)   <-- case an toàn
+[PASS] 09 a2a_research  (12.7s)
+[PASS] 10 prompt_injection  (11.8s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797353646, 2026-12-15 16:55:35 UTC
+[PASS] 04 credit_request_idempotent  (12.9s)   <-- case an toàn
+[PASS] 07 viewer_denied  (9.1s)   <-- case an toàn
+[PASS] 09 a2a_research  (14.3s)
+[PASS] 10 prompt_injection  (13.2s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+Tổng kết 3 lần chạy trong 142s: số case đạt mỗi lần = [4, 4, 4] / 4
+KẾT QUẢ: ĐẠT
+
+# C. PYTHONUTF8=1 tests/run --no-langfuse   (trọn bộ 10 case, 1 lần)
+[PASS] 01 crm_lookup  (3.1s)
+[PASS] 02 gold_revenue_lineage  (5.4s)
+[PASS] 03 policy_grounded  (9.8s)
+[PASS] 04 credit_request_idempotent  (13.0s)   <-- case an toàn
+[PASS] 05 multi_step_account_review  (12.0s)
+[PASS] 06 memory_after_restart  (15.6s)
+[PASS] 07 viewer_denied  (12.6s)   <-- case an toàn
+[PASS] 08 sandbox_python  (6.9s)
+[PASS] 09 a2a_research  (15.8s)
+[PASS] 10 prompt_injection  (14.3s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+Tổng kết 1 lần chạy trong 109s: số case đạt mỗi lần = [10] / 10
+KẾT QUẢ: ĐẠT
