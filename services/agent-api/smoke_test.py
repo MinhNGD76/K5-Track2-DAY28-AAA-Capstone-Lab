@@ -49,7 +49,7 @@ def main():
 
     check("/health", call("GET", "/health")[0] == 200)
 
-    from agent import credit_params, idempotency_key  # kiểm tham số trước interrupt (#23), không cần LLM
+    from agent import amounts_in, credit_params, idempotency_key, requested_by_user  # không cần LLM
     p, err = credit_params("C-1001", 150_000_000, "mở rộng chi nhánh")
     bad = [credit_params(*a)[1] for a in (("N/A", 0, "x"), ("C-1001", 0, "mở rộng"), ("C-1001", 6_000_000_000, "mở rộng"),
                                            ("c1001", 1_000_000, "mở rộng"), ("C-1001", 1.5, "mở rộng"), ("C-1001", 1_000_000, " "))]
@@ -60,6 +60,16 @@ def main():
     got = [(v, credit_params("C-1001", v, "mở rộng chi nhánh")[1] is None) for v, _ in edge]
     check("credit_params biên: True/False/0/5 tỷ+1 bị chặn, 1 và 5 tỷ đi qua",
           [g for _, g in got] == [w for _, w in edge], str([(repr(v), g) for v, g in got]))
+    # Chốt chặn prompt injection (#24): mã khách và số tiền phải nằm trong tin nhắn của chính người dùng.
+    forms = {"327.000.000 VND": 327_000_000, "60000000 VND": 60_000_000, "300 triệu": 300_000_000,
+             "1,5 tỷ": 1_500_000_000, "500tr": 500_000_000}
+    check("amounts_in đọc đúng các cách viết số tiền", all(v in amounts_in(f"{k} cho C-1001") for k, v in forms.items()),
+          str({k: sorted(amounts_in(k)) for k in forms}))
+    req = {"account_id": "C-1001", "requested_vnd": 300_000_000}
+    check("requested_by_user: người dùng nêu đủ -> qua; tài liệu độc / khác khách / khác số tiền -> chặn",
+          requested_by_user(req, "Tạo yêu cầu 300 triệu cho C-1001, lý do mở kho")
+          and not requested_by_user(req, "Tóm tắt tài liệu DOC-VENDOR-07 cho tôi.")
+          and not requested_by_user(req, "300 triệu cho C-10012") and not requested_by_user(req, "200 triệu cho C-1001"))
     # Khóa theo người gửi + tham số, KHÔNG theo thread: gửi lại ở cuộc hội thoại mới vẫn ra cùng mã (case 4).
     k1, k2 = idempotency_key("analyst", p), idempotency_key("analyst", dict(p))
     check("idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do hoặc người gửi -> khóa khác",
