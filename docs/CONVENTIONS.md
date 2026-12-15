@@ -139,7 +139,7 @@ Quy ước để SLO không báo sai:
 
 Với mỗi khách hàng, `confirmed_total_vnd` là tổng `amount_vnd` của các đơn trong `erp.orders` có `status IN ('confirmed','paid')`. Đơn `draft` không được tính. Nếu không có đơn nào thỏa điều kiện, tổng bằng `0`.
 
-Gold, `serving.account_features`, `query_gold` và câu trả lời của agent phải dùng cùng định nghĩa này. Bộ `make test` đối chiếu kết quả với truy vấn SQL trực tiếp trên Silver.
+Gold, `serving.account_features`, `query_gold` và câu trả lời của agent phải dùng cùng định nghĩa này. Bộ `make test` đối chiếu kết quả với truy vấn SQL trực tiếp trên `erp.orders`, nguồn của Silver (Silver nằm trong MinIO, bộ test chỉ dùng thư viện chuẩn), nên Gold phải được công bố lại sau mỗi lần dữ liệu nguồn đổi.
 
 ## 7. Quy ước chung
 
