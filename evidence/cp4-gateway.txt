@@ -1,0 +1,21 @@
+## mcp-data
+# mcp-data selftest — 2026-12-15T11:43:26+0000 — http://127.0.0.1:28112/mcp
+PASS  /health -> 200
+PASS  tools/list có đủ 5 tool: ['describe_dataset', 'get_lineage', 'query_gold', 'read_crm', 'read_erp']
+PASS  không có JWT -> từ chối: Error executing tool read_crm: Unauthorized: thiếu JWT người dùng trong header Authorizati
+PASS  JWT ký bằng khóa khác -> từ chối: Error executing tool read_crm: Unauthorized: JWT không hợp lệ (Signature verification fail
+PASS  viewer gọi read_erp -> từ chối: Error executing tool read_erp: Forbidden: vai trò viewer không được gọi read_erp
+PASS  metric day28_mcp_tool_denied_total{tool=read_erp,role=viewer}: 0 -> 1
+PASS  research gọi read_crm -> từ chối: Error executing tool read_crm: Forbidden: vai trò research không được gọi read_crm
+PASS  viewer read_crm -> 2 dòng 
+PASS  read_crm(account_id=C-1001): Công ty TNHH Dệt may Kim Thành, Tây Bắc, credit_vnd=71000000
+PASS  analyst read_erp(account_id=C-1001) -> 3 đơn 
+PASS  analyst read_erp(kind=credit_requests) -> 3 yêu cầu 
+PASS  tham số sai -> báo lỗi rõ: Error executing tool read_crm: account_id phải có dạng C-<số>, ví dụ C-1001
+PASS  kind lạ -> báo lỗi rõ: Error executing tool read_erp: kind phải là một trong ['orders', 'credit_requests']
+PASS  query_gold(account_id=C-1001) -> gold_version=0, confirmed_total_vnd=1905000000 
+PASS  query_gold(region_summary) -> 8 vùng, gold_version=0 
+PASS  get_lineage -> 3 sự kiện, gold_version=0 
+PASS  research describe_dataset -> 5 bộ dữ liệu
+# 17/17 PASS
+## end mcp-data

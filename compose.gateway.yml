@@ -91,3 +91,30 @@ services:
     networks: [agents-net]
     depends_on:
       litellm: {condition: service_healthy}
+
+  # MCP server chỉ đọc (issue #16): CRM/ERP từ Postgres bằng agent_app, Gold qua API pipeline.
+  # Tự verify JWT người dùng từ header của request MCP (libs/day28_auth), không tin agent-api/LiteLLM.
+  mcp-data:
+    <<: *service-defaults
+    build:
+      context: ./services/mcp-data
+      additional_contexts:
+        libs: ./libs
+    profiles: [agents]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?chạy scripts/init-env}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?chạy scripts/init-env}
+      PIPELINE_URL: http://pipeline:28116
+    ports:
+      - "127.0.0.1:28112:28112"
+    mem_limit: 384m
+    networks: [agents-net]        # postgres và pipeline đều có mặt ở agents-net
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:28112/health',timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
