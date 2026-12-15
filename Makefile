@@ -30,7 +30,7 @@ up-lite: ## Như up, cho máy yếu (compose.dev-lite.yml, không Airflow/Langfu
 	@$(MAKE) --no-print-directory up
 
 test: ## Bộ chấp nhận (issue #28)
-	@if [ -x tests/run ]; then tests/run; \
+	@if [ -x tests/run ]; then tests/run $(ARGS); \
 	else echo "make test: chưa có tests/run (issue #28)"; exit 1; fi
 
 verify: ## Chạy lần lượt scripts/verify.d/* (mỗi người thêm script kiểm của mình)
