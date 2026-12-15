@@ -87,6 +87,7 @@ khi đọc research-agent vì thiếu A2A_TOKEN. Sau khi cấp token tạm trong
 tiến trình chạy test, docker compose config -q trả mã 0. Bài thử dưới
 đây gọi trực tiếp MCP Data và MCP Actions, không khởi động research-agent.
 
+Trích đầu ra kiểm thử, lược các dòng Demo và log vòng đời Docker.
 python -X utf8 -u pipeline/tests/run.py --mcp
 Connector and task RUNNING
 # 17/17 PASS

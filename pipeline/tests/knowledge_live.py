@@ -8,7 +8,7 @@ def diagnostic(body):
     match = re.search(
         r"Qdrant chưa có collection `docs`|"
         r"không gọi được (?:LiteLLM embed|Qdrant): [A-Za-z]+(?:Error|Timeout)|"
-        r"(?:LiteLLM embed|Qdrant) trả HTTP [0-9]{3}|"
+        r"(?P<service>LiteLLM embed|Qdrant) trả HTTP (?P<status>[0-9]{3})\b|"
         r"vector embed có [0-9]+ chiều, cần [0-9]+",
         detail,
     )
@@ -17,6 +17,16 @@ def diagnostic(body):
     cause = match.group()[:200]
     if "chưa có collection" in cause:
         return f"{cause} — check day28_documents/docs_embed"
+    if match["service"] == "LiteLLM embed":
+        status = match["status"]
+        if status in ("400", "413"):
+            return f"{cause} — check request format and query length (MiniLM: 128 tokens); retry a shorter query"
+        if status in ("401", "403"):
+            return f"{cause} — check MCP Knowledge key and access to the embed model"
+        if status == "429":
+            return f"{cause} — check LiteLLM rate limits and quota"
+        if status.startswith("4"):
+            return f"{cause} — check LiteLLM request and model alias"
     if "embed" in cause:
         return f"{cause} — check LiteLLM embed and TEI/vLLM readiness"
     return f"{cause} — check Qdrant connectivity and access"
