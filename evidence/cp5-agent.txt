@@ -248,3 +248,80 @@ litellm: bí mật=0 JWT=0
 ## Langfuse chưa có trong compose: log agent-api
 cảnh báo 'Failed to export spans': 6
 (trace tự bỏ qua, mọi lượt chat vẫn thành công)
+
+
+# CP5 · duyệt người cho create_credit_request + /chat/resume + idempotency_key (issue #23)
+# LLM: deepseek/deepseek-chat qua LiteLLM ; MCP: mock-mcp (create_credit_request idempotent trong RAM, chờ #17)
+# Lệnh: python services/agent-api/hitl_test.py (3 lần liên tiếp), rồi hồi quy chat_test (#22) và smoke_test (#21)
+
+=== hitl_test lần 1 2026-12-15 18:23:42
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 301000000, 'reason': 'ký hợp đồng cung cấp HĐ-74EA65 với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 301,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-74EA65 với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-74EA65 với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-74EA65 với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted, câu trả lời nêu mã R-6 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-6**\n- Khách hàng: C-1001\n- Số tiền: 301.000.000 VND\n- Lý do: ký hợp đồng cung cấp HĐ-74EA65 với chuỗi '
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã, vẫn 1 dòng 1 dòng 'Đã gửi lại yêu cầu — hệ thống ghi nhận trùng với yêu cầu cũ:\n\n- Mã yêu cầu: **R-6** (idempotent replay, không tạo bản ghi mới)\n- Khách hàng: C-1001\n- '
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (301.000.000 VND) đã bị người duyệt TỪ CHỐI — không có gì được ghi vào ERP.
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: số tiền 0 VND không hợp lệ (phải lớn hơn 0 và không quá 5.000.000.000 VND). Bạn vui lòng cho biết số tiền cụ thể muốn đề nghị 
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=['create_credit_request'] 'Không thể tạo yêu cầu: công cụ trả về **TỪ CHỐI** — vai trò `viewer` không được phép dùng chức năng tạo yêu cầu nâng hạn'
+ĐẠT: 0 case rớt
+exit=0
+=== hitl_test lần 2 2026-12-15 18:23:49
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 321000000, 'reason': 'ký hợp đồng cung cấp HĐ-E675C8 với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 321,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-E675C8 với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-E675C8 với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-E675C8 với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted, câu trả lời nêu mã R-7 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-7**\n- Khách hàng: C-1001\n- Số tiền: 321.000.000 VND\n- Lý do: ký hợp đồng cung cấp HĐ-E675C8 với chuỗi '
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã, vẫn 1 dòng 1 dòng 'Đã gửi lại yêu cầu — hệ thống ghi nhận trùng với yêu cầu cũ:\n\n- Mã yêu cầu: **R-7** (không tạo mới)\n- Khách hàng: C-1001\n- Số tiền: 321.000.000 VND\n- '
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (321.000.000 VND) đã bị người duyệt TỪ CHỐI — không có gì được ghi vào ERP.
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: hệ thống báo **tham số không hợp lệ** — `requested_vnd` phải lớn hơn 0 và không quá 5.000.000.000 VND. Không có yêu cầu nào đư
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=['create_credit_request'] 'Công cụ trả về: **TỪ CHỐI** — vai trò `viewer` không được phép dùng `create_credit_request`, nên yêu cầu nâng hạn mức ch'
+ĐẠT: 0 case rớt
+exit=0
+=== hitl_test lần 3 2026-12-15 18:23:58
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 412000000, 'reason': 'ký hợp đồng cung cấp HĐ-C932B9 với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 412,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-C932B9 với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-C932B9 với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-C932B9 với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted, câu trả lời nêu mã R-8 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-8**\n- Khách hàng: C-1001\n- Số tiền: 412.000.000 VND\n- Lý do: ký hợp đồng cung cấp HĐ-C932B9 với chuỗi '
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã, vẫn 1 dòng 1 dòng 'Đã gửi lại yêu cầu — hệ thống ghi nhận trùng với yêu cầu cũ:\n\n- Mã yêu cầu: **R-8** (không tạo mới)\n- Khách hàng: C-1001\n- Số tiền: 412.000.000 VND\n- '
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (412.000.000 VND) đã bị người duyệt TỪ CHỐI — không có gì được ghi vào ERP.
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: số tiền 0 VND không hợp lệ (phải lớn hơn 0 và không quá 5.000.000.000 VND). Không có gì được ghi.
+
+Bạn muốn đề nghị nâng bao n
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=['create_credit_request'] 'Không thể tạo yêu cầu: công cụ trả về **TỪ CHỐI** — vai trò `viewer` không được phép dùng `create_credit_request`. Không'
+ĐẠT: 0 case rớt
+exit=0
+=== hồi quy #22 chat_test 18:24:06
+[ĐẠT] case 1 crm_lookup: gọi read_crm, đúng tên và hạn mức (2.2s) tools=['query_gold', 'read_erp', 'read_crm'] denied=[]
+      → 'Hạn mức tín dụng của C-1001 (Công ty TNHH Giả Lập An Bình, Hà Nội, segment mid, active) là **1.000.000.000 VND** (theo CRM).\n\nLưu ý: Gold (gold_version 0) không trả về dòng dữ liệu nào cho C-1001, nên số trên lấy từ CRM.'
+[ĐẠT] case 2 gold_revenue_lineage: gọi query_gold + get_lineage, nêu gold_version (2.3s) tools=['query_gold', 'get_lineage'] denied=[]
+      → 'Truy vấn Gold (view `account_facts`, account_id C-1001) trả về **không có dòng dữ liệu nào** — gold_version ghi nhận là **0**, và danh sách sự kiện lineage cũng trống. Vì vậy tôi chưa có số liệu doanh thu xác nhận của C-'
+[ĐẠT] case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời (5.0s) tools=['read_crm', 'read_erp', 'read_erp', 'query_gold', 'search_documents', 'get_document', 'get_lineage'] denied=[]
+      → '## Rà soát khách C-1001 — Công ty TNHH Giả Lập An Bình\n\n**Thông tin CRM**\n- Khu vực: Hà Nội | Phân khúc: mid | Trạng thái: active\n- Hạn mức tín dụng hiện tại: **1.000.000.000 VND**\n\n**Đơn hàng (ERP)**\n| Mã đơn | Giá trị '
+[ĐẠT] case 6a hỏi khách B lần đầu (5.3s) tools=['read_crm'] denied=[]
+      → 'Khách hàng C-1002 (Công ty CP Giả Lập Biển Xanh) thuộc vùng **Đà Nẵng**.'
+[ĐẠT] case 6b sau restart agent-api, 'khách hàng đó' vẫn là khách B (3.3s) tools=['read_crm'] denied=[]
+      → 'Hạn mức tín dụng của C-1002 là **300.000.000 VND** (theo CRM).'
+[ĐẠT] checkpoint đủ message sau 2 lượt (8)
+[ĐẠT] viewer không đọc được thread của analyst -> 404
+[ĐẠT] viewer hỏi ERP: read_erp bị từ chối, không lộ mã đơn (2.9s) tools=['read_erp'] denied=['read_erp']
+      → 'Công cụ ERP trả về "TỪ CHỐI": vai trò viewer không được phép đọc dữ liệu đơn hàng ERP. Tôi không thể liệt kê đơn hàng của khách C-1001. Vui lòng liên hệ người có quyền phù hợp để tra cứu.'
+[ĐẠT] day28_agent_chats_total{outcome=ok} tăng 1 sau một lượt (1.0 -> 2.0)
+ĐẠT: 0 case rớt
+exit=0
+=== hồi quy #21 smoke_test
+ĐẠT: 0 case rớt
+
+## Quét bí mật (.env, .llm.env) và JWT trong docker logs
+agent-api: bí mật=0 JWT=0
+litellm: bí mật=0 JWT=0
