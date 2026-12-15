@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Test module JWT + phân quyền dùng chung libs/day28_auth (issue #11). Chạy trong container: máy không cần Python.
+# Wheel pyjwt lưu trong volume day28-pip-cache: chỉ lần đầu cần Internet, các lần sau chạy offline
+# (miễn image python:3.12-slim đã có trên máy).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+# Git Bash trên Windows: đường dẫn dạng D:/... và tắt chuyển đổi đường dẫn của MSYS cho -v/-w.
+REPO="$(pwd -W 2>/dev/null || pwd)"
+PYJWT=pyjwt==2.10.1
+install="pip install -q --root-user-action=ignore --disable-pip-version-check --no-index --find-links /wheels $PYJWT"
+out=$(MSYS_NO_PATHCONV=1 docker run --rm -v "$REPO:/repo:ro" -v day28-pip-cache:/wheels -w /repo \
+  -e PYTHONPATH=libs -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim sh -c \
+  "{ $install 2>/dev/null || { pip download -q --disable-pip-version-check -d /wheels $PYJWT && $install; }; } \
+   && python -m unittest discover -s libs/tests" 2>&1) || { echo "$out"; echo "FAIL  libs/day28_auth"; exit 1; }
+echo "$out" | tail -3
+echo "PASS  libs/day28_auth"

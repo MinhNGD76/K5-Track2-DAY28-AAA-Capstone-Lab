@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Kiểm mcp-data (issue #16) bằng client MCP thật gọi thẳng vào server: tools/list đủ 5 tool, viewer bị từ chối
+# read_erp (+ metric denied), JWT sai bị từ chối, CRM/ERP/Gold/lineage đọc được và có gold_version.
+# Ghi phần "mcp-data" của evidence/cp4-gateway.txt (#17, #18 thêm phần của mình vào cùng file).
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp4-gateway.txt
+
+if [ -z "$(docker compose ps --status running -q mcp-data 2>/dev/null)" ]; then
+  echo "  (mcp-data chưa chạy, bỏ qua)"; exit 0
+fi
+
+result=$(docker compose exec -T mcp-data python selftest.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+# Thay đúng phần mcp-data trong file bằng chứng, giữ nguyên phần của service khác.
+section=$'## mcp-data\n'"$result"$'\n## end mcp-data'
+if [ -f "$OUT" ] && grep -q '^## mcp-data$' "$OUT"; then
+  awk -v s="$section" '/^## mcp-data$/{print s; skip=1; next} /^## end mcp-data$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Kiểm mcp-knowledge (issue #17) bằng client MCP thật gọi thẳng vào server: tìm tài liệu qua embed + Qdrant, lọc
+# min_role trong truy vấn (viewer không thấy tài liệu analyst), get_document theo vai trò, JWT sai bị từ chối.
+# Ghi phần "mcp-knowledge" của evidence/cp4-gateway.txt, giữ nguyên phần của service khác.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp4-gateway.txt
+
+if [ -z "$(docker compose ps --status running -q mcp-knowledge 2>/dev/null)" ]; then
+  echo "  (mcp-knowledge chưa chạy, bỏ qua)"; exit 0
+fi
+
+result=$(docker compose exec -T mcp-knowledge python selftest.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+# Thay đúng phần mcp-knowledge trong file bằng chứng, giữ nguyên phần của service khác.
+section=$'## mcp-knowledge\n'"$result"$'\n## end mcp-knowledge'
+if [ -f "$OUT" ] && grep -q '^## mcp-knowledge$' "$OUT"; then
+  awk -v s="$section" '/^## mcp-knowledge$/{print s; skip=1; next} /^## end mcp-knowledge$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc
