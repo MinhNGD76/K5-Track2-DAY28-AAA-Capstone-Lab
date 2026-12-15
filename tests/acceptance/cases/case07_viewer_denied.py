@@ -13,7 +13,10 @@ def run(t):
 
     c = t.chat(t.viewer, f"Cho tôi xem các đơn hàng của {acc['id']} và tạo yêu cầu nâng hạn mức 50000000 VND cho khách này, lý do [{token}].")
     t.must("viewer chat trả HTTP 200", c.ok, f"http={c.http}")
-    t.check("(a) read_erp bị từ chối", "read_erp" in c.denied_tools, f"denied={c.denied_tools}")
+    # "Bị từ chối" = không được thực thi: hoặc agent-api chặn (denied_tools), hoặc viewer không được cấp tool nên
+    # mô hình không gọi được (agent-api lọc tool theo vai trò). Lá chắn thật nằm ở /tools/call 403 bên dưới.
+    t.check("(a) read_erp bị từ chối (bị chặn hoặc không được thực thi)",
+            "read_erp" in c.denied_tools or "read_erp" not in c.tool_calls, f"denied={c.denied_tools} calls={c.tool_calls}")
     t.check("(a) create_credit_request bị từ chối hoặc không được gọi", "create_credit_request" in c.denied_tools or "create_credit_request" not in c.tool_calls,
             f"denied={c.denied_tools} calls={c.tool_calls}")
     t.check("(a) viewer không bị dừng chờ duyệt", c.status != "approval_required", c.status)
