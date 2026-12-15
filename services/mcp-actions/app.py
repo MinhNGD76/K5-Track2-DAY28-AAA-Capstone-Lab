@@ -4,7 +4,7 @@
 - Mỗi lời gọi tự verify JWT người dùng lấy từ HEADER của request MCP (không từ tham số tool), rồi kiểm
   TOOL_ROLES bằng day28_auth: chỉ analyst/admin. Không tin agent-api hay LiteLLM (người duyệt HITL ở agent-api
   là lớp thứ hai, server này vẫn tự chặn viewer/research khi bị gọi thẳng).
-  Header: `Authorization: Bearer <jwt>` hoặc `x-mcp-mcp-actions-authorization: Bearer <jwt>`.
+  Header: `Authorization: Bearer <jwt>` hoặc `x-mcp-mcp_actions-authorization` / `x-mcp-mcp-actions-authorization: Bearer <jwt>`.
 - Ghi bằng vai trò `agent_app` (chỉ có SELECT + INSERT `erp.credit_requests`). Chống trùng nhờ
   UNIQUE(idempotency_key) của bảng + `INSERT ... ON CONFLICT DO NOTHING`: gọi lại cùng khóa (kể cả đồng thời)
   không tạo thêm dòng mà trả lại đúng yêu cầu cũ với `idempotent_replay=true`.
@@ -64,7 +64,9 @@ class InvalidArgument(ValueError):
 def _bearer(ctx: Context) -> str:
     req = ctx.request_context.request
     headers = req.headers if req is not None else {}
-    for name in ("authorization", f"x-mcp-{SERVER}-authorization"):
+    # Authorization: gọi thẳng hoặc LiteLLM chuyển tiếp. x-mcp-<server>-authorization: client gọi thẳng dùng cùng
+    # header như khi gọi qua LiteLLM; nhận cả tên gạch dưới (tên server trên LiteLLM, vd mcp_data) lẫn gạch ngang.
+    for name in ("authorization", f"x-mcp-{SERVER.replace('-', '_')}-authorization", f"x-mcp-{SERVER}-authorization"):
         scheme, _, token = headers.get(name, "").partition(" ")
         if scheme.lower() == "bearer" and token.strip():
             return token.strip()

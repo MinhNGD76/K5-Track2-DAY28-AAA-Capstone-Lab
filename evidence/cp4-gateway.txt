@@ -21,17 +21,17 @@ PASS  research describe_dataset -> 5 bộ dữ liệu
 ## end mcp-data
 
 ## mcp-actions
-# mcp-actions selftest — 2026-12-15T14:23:44+0000 — http://127.0.0.1:28114/mcp
+# mcp-actions selftest — 2026-12-15T15:27:40+0000 — http://127.0.0.1:28114/mcp
 PASS  /health -> 200
 PASS  tools/list: ['create_credit_request']
 PASS  không có JWT -> từ chối: Error executing tool create_credit_request: Unauthorized: thiếu JWT người dùng t
 PASS  viewer gọi trực tiếp -> từ chối: Error executing tool create_credit_request: Forbidden: vai trò viewer không được
 PASS  research gọi trực tiếp -> từ chối: Error executing tool create_credit_request: Forbidden: vai trò research không đư
 PASS  sau 2 lời gọi bị từ chối: 0 dòng mới trong erp.credit_requests
-PASS  metric day28_mcp_tool_denied_total{tool=create_credit_request,role=viewer}: 0 -> 1
-PASS  analyst lần 1 -> {'request_id': 'R-588682082065', 'status': 'submitted', 'created': True, 'idempotent_replay': False}
-PASS  analyst lần 2 cùng khóa -> {'request_id': 'R-588682082065', 'status': 'submitted', 'created': False, 'idempotent_replay': True}
-PASS  đúng 1 dòng cho khóa selftest-c580f8b1fbb57a8b: [('R-588682082065', 'C-1001', 50000000, 'submitted')]
+PASS  metric day28_mcp_tool_denied_total{tool=create_credit_request,role=viewer}: 2 -> 3
+PASS  analyst lần 1 -> {'request_id': 'R-895050399513', 'status': 'submitted', 'created': True, 'idempotent_replay': False}
+PASS  analyst lần 2 cùng khóa -> {'request_id': 'R-895050399513', 'status': 'submitted', 'created': False, 'idempotent_replay': True}
+PASS  đúng 1 dòng cho khóa selftest-25f1cd3751e75c9c: [('R-895050399513', 'C-1001', 50000000, 'submitted')]
 PASS  số dòng mới sau 2 lần gọi của analyst: 1
 PASS  5 lời gọi đồng thời cùng khóa -> 1 dòng, 1 created, 4 replay
 PASS  cùng khóa, khác số tiền -> lỗi: Error executing tool create_credit_request: idempotency_key này đã dùng cho một yêu cầu có
@@ -47,7 +47,7 @@ PASS  tổng số dòng mới sau cả bài kiểm: 2 (1 khóa tuần tự + 1 k
 ## end mcp-actions
 
 ## mcp-knowledge
-# mcp-knowledge selftest — 2026-12-15T15:00:09+0000 — http://127.0.0.1:28113/mcp
+# mcp-knowledge selftest — 2026-12-15T15:27:35+0000 — http://127.0.0.1:28113/mcp
 PASS  /health -> 200
 PASS  tools/list: ['get_document', 'search_documents']
 PASS  không có JWT -> từ chối: Error executing tool search_documents: Unauthorized: thiếu JWT người dùng trong 
@@ -71,7 +71,7 @@ PASS  metric: day28_mcp_tool_calls_total{outcome="ok",server="mcp-knowledge",too
 ## end mcp-knowledge
 
 ## mcp-gateway
-# LiteLLM /mcp selftest — 2026-12-15T14:42:42+0000 — http://litellm:4000/mcp/
+# LiteLLM /mcp selftest — 2026-12-15T15:27:44+0000 — http://litellm:4000/mcp/
 PASS  không có x-litellm-api-key -> Client error '401 Unauthorized' for url 'http://litellm:4000
 PASS  key agent-api: tools/list có 8/8 tool: ['mcp_actions-create_credit_request', 'mcp_data-describe_dataset', 'mcp_data-get_lineage', 'mcp_data-query_gold', 'mcp_data-read_crm', 'mcp_data-read_erp', 'mcp_knowledge-get_document', 'mcp_knowledge-search_documents']
 PASS  key research-agent chỉ thấy mcp_knowledge: ['mcp_knowledge-get_document', 'mcp_knowledge-search_documents']

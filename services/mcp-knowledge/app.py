@@ -3,7 +3,7 @@
 - Streamable HTTP tại /mcp, cổng 28113; /health và /metrics công khai (CONVENTIONS mục 5).
 - Mỗi lời gọi tự verify JWT người dùng lấy từ HEADER của request MCP (không từ tham số tool), rồi kiểm
   TOOL_ROLES bằng day28_auth. Header: `Authorization: Bearer <jwt>` hoặc
-  `x-mcp-mcp-knowledge-authorization: Bearer <jwt>`.
+  `x-mcp-mcp_knowledge-authorization` / `x-mcp-mcp-knowledge-authorization: Bearer <jwt>`.
 - Câu hỏi được nhúng qua LiteLLM alias `embed` (cùng đường với bước docs_embed của pipeline, #15), rồi tìm trong
   collection `docs` với `filter.must = [min_role ∈ doc_roles_for(role), category?]`: lọc NGAY TRONG truy vấn Qdrant,
   không lọc sau. get_document cũng đi qua cùng bộ lọc, nên tài liệu cao quyền hơn trả "không tìm thấy" như tài liệu
@@ -60,7 +60,9 @@ class InvalidArgument(ValueError):
 def _bearer(ctx: Context) -> str:
     req = ctx.request_context.request
     headers = req.headers if req is not None else {}
-    for name in ("authorization", f"x-mcp-{SERVER}-authorization"):
+    # Authorization: gọi thẳng hoặc LiteLLM chuyển tiếp. x-mcp-<server>-authorization: client gọi thẳng dùng cùng
+    # header như khi gọi qua LiteLLM; nhận cả tên gạch dưới (tên server trên LiteLLM, vd mcp_data) lẫn gạch ngang.
+    for name in ("authorization", f"x-mcp-{SERVER.replace('-', '_')}-authorization", f"x-mcp-{SERVER}-authorization"):
         scheme, _, token = headers.get(name, "").partition(" ")
         if scheme.lower() == "bearer" and token.strip():
             return token.strip()

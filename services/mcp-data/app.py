@@ -4,7 +4,7 @@
 - Mỗi tool tự verify JWT người dùng lấy từ HEADER của request MCP (không từ tham số tool), rồi kiểm
   TOOL_ROLES bằng module dùng chung day28_auth: không tin agent-api hay LiteLLM.
   Header: `Authorization: Bearer <jwt>` (gọi thẳng, hoặc LiteLLM chuyển tiếp từ `x-mcp-mcp_data-authorization`,
-  xem litellm/README.md) hoặc `x-mcp-mcp-data-authorization: Bearer <jwt>` khi gọi thẳng.
+  xem litellm/README.md); khi gọi thẳng cũng nhận `x-mcp-mcp_data-authorization` hoặc `x-mcp-mcp-data-authorization`.
 - CRM/ERP đọc bằng vai trò `agent_app` trong giao dịch read-only. Gold qua API pipeline; mọi kết quả
   từ Gold kèm `gold_version`.
 - Tên tool là tên ngắn; LiteLLM tự thêm tiền tố `mcp-data-` khi gom server.
@@ -60,7 +60,9 @@ class InvalidArgument(ValueError):
 def _bearer(ctx: Context) -> str:
     req = ctx.request_context.request
     headers = req.headers if req is not None else {}
-    for name in ("authorization", f"x-mcp-{SERVER}-authorization"):
+    # Authorization: gọi thẳng hoặc LiteLLM chuyển tiếp. x-mcp-<server>-authorization: client gọi thẳng dùng cùng
+    # header như khi gọi qua LiteLLM; nhận cả tên gạch dưới (tên server trên LiteLLM, vd mcp_data) lẫn gạch ngang.
+    for name in ("authorization", f"x-mcp-{SERVER.replace('-', '_')}-authorization", f"x-mcp-{SERVER}-authorization"):
         scheme, _, token = headers.get(name, "").partition(" ")
         if scheme.lower() == "bearer" and token.strip():
             return token.strip()
