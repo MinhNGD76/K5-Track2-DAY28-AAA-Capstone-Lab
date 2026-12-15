@@ -47,6 +47,7 @@ async def verify(phase, account, *ids):
             error, _, text = await call(token, "query_gold", {"account_id": account})
             assert not crm and error and account in text
             assert all(row["account_id"] != account for row in gold["rows"])
+            print(f"Demo {phase}: {account} absent from CRM and Gold v{version}")
         else:
             row = next(r for r in gold["rows"] if r["account_id"] == account)
             single = await read("query_gold", account_id=account)
@@ -55,6 +56,8 @@ async def verify(phase, account, *ids):
             # CRM reflects the source immediately. A failed contract must keep serving prior Gold.
             assert len(crm) == 1 and crm[0]["id"] == account
             assert (crm[0]["credit_vnd"] != row["credit_vnd"]) == (phase == "invalid")
+            print(f"Demo {phase}: {account} CRM={crm[0]['credit_vnd']} VND, "
+                  f"Gold v{version}={row['credit_vnd']} VND, lineage v{lineage['gold_version']}")
     print(f"MCP {phase} OK: version={version}, accounts={gold['total']}, regions={len(summary['rows'])}")
 
 
