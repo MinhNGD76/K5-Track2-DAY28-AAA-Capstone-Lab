@@ -1,0 +1,15 @@
+2026-12-15 | PostgreSQL 16, fresh Compose project, seed 28
+Command: python airflow/tests/run.py --services
+Selected output:
+Postgres schema, grants and seed OK
+
+psql checks: wal_level, extension, publication, agent_app INSERT/UPDATE/DELETE, counts (accounts, orders, credit_requests)
+logical
+vector
+crm|accounts
+erp|credit_requests
+erp|orders
+agent_app|t|f|f
+200
+2000
+300

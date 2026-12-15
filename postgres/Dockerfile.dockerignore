@@ -1,0 +1,3 @@
+**
+!data/seed.py
+!postgres/init/*.sql

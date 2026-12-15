@@ -7,4 +7,125 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
-services: {}
+x-airflow: &airflow
+  <<: *service-defaults
+  build: ./airflow
+  profiles: [full]
+  mem_limit: 1200m
+  networks: [core-net]
+  volumes: [airflow-logs:/opt/airflow/logs]
+  environment: &airflow-env
+    AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD}
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__PARALLELISM: "2"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
+    AIRFLOW__WEBSERVER__WORKERS: "1"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_SIZE: "3"
+
+services:
+  postgres:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: postgres/Dockerfile
+    command: ["postgres", "-c", "wal_level=logical"]
+    profiles: [core]
+    networks: [core-net, agents-net]
+    mem_limit: 1g
+    volumes: [pg-data:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_DB: capstone
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?Set PG_ADMIN_PASSWORD}
+      CDC_PASSWORD: ${CDC_PASSWORD:?Set CDC_PASSWORD}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?Set INGEST_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?Set LITELLM_DB_PASSWORD}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:?Set LANGFUSE_DB_PASSWORD}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "capstone"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  kafka:
+    <<: *service-defaults
+    extends: {file: cdc/compose.yaml, service: kafka}
+    profiles: [core]
+    networks: [core-net]
+
+  connect:
+    <<: *service-defaults
+    extends: {file: cdc/compose.yaml, service: connect}
+    profiles: [data]
+    networks: [core-net]
+
+  register-cdc:
+    <<: *service-defaults
+    build: ./cdc
+    restart: "no"
+    profiles: [data]
+    networks: [core-net]
+    mem_limit: 128m
+    depends_on:
+      postgres: {condition: service_healthy}
+      connect: {condition: service_healthy}
+
+  pipeline:
+    <<: *service-defaults
+    build: ./pipeline
+    profiles: [data]
+    networks: [core-net, agents-net]
+    mem_limit: 2g
+    ports: ["127.0.0.1:28116:28116"]
+    environment:
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Set PIPELINE_TOKEN}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?Set INGEST_DB_PASSWORD}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28116/health', timeout=5)"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+      start_period: 30s
+
+  airflow:
+    <<: *airflow
+    command: webserver
+    ports: ["127.0.0.1:28102:8080"]
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 8s
+      start_period: 90s
+      retries: 15
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    environment:
+      <<: *airflow-env
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Set PIPELINE_TOKEN}
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    depends_on:
+      airflow: {condition: service_healthy}
+      register-cdc: {condition: service_completed_successfully}
+      pipeline: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8974/health"]
+      interval: 15s
+      timeout: 10s
+      start_period: 90s
+      retries: 10
