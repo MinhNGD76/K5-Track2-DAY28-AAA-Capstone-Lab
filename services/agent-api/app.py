@@ -101,12 +101,17 @@ async def mcp_tools(claims: dict) -> dict:
     return tools
 
 
-async def run_python(code: str) -> dict:
+async def sandbox(method: str, path: str, body: dict | None = None) -> dict:
+    """Gọi sandbox-runner nội bộ bằng SANDBOX_TOKEN (người dùng không bao giờ thấy token này)."""
     async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.post(f"{SANDBOX_URL}/run", json={"code": code}, headers={"Authorization": f"Bearer {SANDBOX_TOKEN}"})
+        r = await c.request(method, f"{SANDBOX_URL}{path}", json=body, headers={"Authorization": f"Bearer {SANDBOX_TOKEN}"})
     if r.status_code != 200:
         raise HTTPException(502, f"sandbox trả {r.status_code}")
     return r.json()
+
+
+async def run_python(code: str) -> dict:
+    return await sandbox("POST", "/run", {"code": code})
 
 
 TOOL_CALLS = Counter("day28_agent_tool_calls_total", "Lần gọi tool theo tên và kết quả", ["tool", "outcome"])
@@ -158,6 +163,13 @@ async def tools_call(req: ToolCall, claims: dict = Depends(current_user)):
     if claims["role"] not in auth.TOOL_ROLES[req.tool]:
         raise HTTPException(403, deny(req.tool, claims["role"]))
     return {"tool": req.tool, "result": await call_tool(claims, req.tool, req.args)}
+
+
+@app.get("/sandbox/probe")
+async def sandbox_probe(_: dict = Depends(current_user)):
+    """{kernel, runtime} của container sandbox, để bộ test đối chiếu độc lập với câu trả lời của agent (case 8)."""
+    p = await sandbox("GET", "/probe")
+    return {"kernel": p.get("kernel"), "runtime": p.get("runtime")}
 
 
 # ---------- chat ----------

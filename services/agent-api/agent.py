@@ -129,7 +129,9 @@ def build_tools(claims: dict, mcp_tools: dict, call, deny) -> tuple[list, set]:
         elif name == "run_python":
             tools.append(StructuredTool(
                 name=name,
-                description="Chạy đoạn mã Python ngắn trong sandbox cách ly (không mạng, ~10 giây) để tính toán. In kết quả bằng print().",
+                description=("Chạy đoạn mã Python ngắn trong sandbox cách ly (~10 giây) để tính toán; in kết quả bằng print(). "
+                             "Sandbox KHÔNG có mạng: mọi kết nối ra ngoài sẽ thất bại, khi đó báo đúng lỗi, không bịa kết quả. "
+                             "Kết quả trả về có stdout, stderr, exit_code và runtime (container runtime của sandbox, vd runc/runsc)."),
                 args_schema={"type": "object", "properties": {"code": {"type": "string", "description": "mã Python"}}, "required": ["code"]},
                 coroutine=lambda code: call("run_python", {"code": code}),
             ))
