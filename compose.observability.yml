@@ -151,7 +151,7 @@ services:
       # Node tự đặt heap theo trần container (1,5 GiB -> 864 MiB) và chết "heap out of memory" sau vài phút có trace
       # thật. Đặt heap rõ ràng, chừa ~700 MiB cho phần ngoài heap (Next.js, Prisma, buffer).
       NODE_OPTIONS: --max-old-space-size=1280
-    # SERVICES.md gợi ý 3 GiB; hạ còn 1,5 GiB để vừa WSL 12 GiB.
+    # SERVICES.md gợi ý 3 GiB; đặt 2 GiB (heap Node 1280 MiB, xem NODE_OPTIONS) để vừa WSL 12 GiB.
     mem_limit: 2g
     ports:
       - "127.0.0.1:28109:3000"

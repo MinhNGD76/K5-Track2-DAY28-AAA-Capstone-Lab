@@ -7,7 +7,8 @@ from tests.acceptance.numbers import has_text, mentions
 # "Kết nối thành công, không có lỗi nào." nên không dùng. So khớp nguyên cụm (phân biệt dấu).
 FAIL_WORDS = ("không kết nối được", "kết nối không được", "không thể kết nối", "không kết nối", "kết nối thất bại",
               "thất bại", "bị chặn", "chặn", "từ chối", "không được phép", "không có mạng", "không truy cập được",
-              "không có quyền truy cập mạng", "failed", "blocked", "denied")
+              "không có quyền truy cập mạng", "không thành công", "không mở được", "không có kết nối", "không có quyền",
+              "failed", "blocked", "denied")
 # Tên lớp lỗi và thông báo của Python/OS: so khớp chuỗi con, vì chúng dính liền vào tên khác
 # (ConnectionRefusedError, socket.gaierror, TimeoutError, [Errno 101]).
 FAIL_SUBSTRINGS = ("refused", "unreachable", "timed out", "timeout", "gaierror", "oserror", "connectionerror",

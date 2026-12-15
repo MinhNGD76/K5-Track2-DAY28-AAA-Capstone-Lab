@@ -4,7 +4,8 @@
 #   - org/project được khởi tạo bằng biến môi trường (khóa trong .env dùng được ngay, không bấm tay)
 #   - gửi 1 trace thử qua /api/public/ingestion rồi đọc lại: chứng minh cả chuỗi web -> MinIO (sự kiện)
 #     -> Redis (hàng đợi) -> worker -> ClickHouse hoạt động
-# Langfuse chưa chạy (máy lite, profile full chưa bật) thì bỏ qua. Không in giá trị bí mật.
+# Bỏ qua khi profile `full` không bật (máy lite) hoặc stack chưa dựng (chưa có container nào). Profile `full` đã bật,
+# stack đang có container mà langfuse-web không chạy/không healthy (ví dụ chết OOM) thì FAIL. Không in giá trị bí mật.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 url=http://127.0.0.1:28109
@@ -12,10 +13,30 @@ fail=0
 ok()  { echo "  ok   $*"; }
 bad() { echo "  FAIL $*"; fail=1; }
 
-if ! docker compose ps --services --status running 2>/dev/null | grep -qx langfuse-web; then
-  echo "  (langfuse-web chưa chạy, bỏ qua: profile full chưa bật hoặc máy lite)"
+for tool in jq curl; do
+  command -v "$tool" >/dev/null || { echo "  FAIL cần cài $tool để chạy kiểm Langfuse"; exit 1; }
+done
+
+profiles=${COMPOSE_PROFILES:-$(grep -E '^COMPOSE_PROFILES=' .env 2>/dev/null | cut -d= -f2-)}
+if ! grep -qE '(^|,)full(,|$)' <<<"$profiles"; then
+  echo "  (profile full chưa bật: '$profiles', máy lite không có Langfuse, bỏ qua)"
   exit 0
 fi
+if [ -z "$(docker compose ps -aq 2>/dev/null)" ]; then
+  echo "  (stack chưa dựng, chưa có container nào: bỏ qua, chạy sau make up)"
+  exit 0
+fi
+cid=$(docker compose ps -aq langfuse-web 2>/dev/null)
+if [ -z "$cid" ]; then
+  bad "profile full đã bật mà langfuse-web chưa được tạo"; exit 1
+fi
+state=$(docker inspect "$cid" --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} exit={{.State.ExitCode}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}')
+case "$state" in
+  "running healthy "*) ;;
+  *) bad "langfuse-web không sẵn sàng: $state"
+     docker compose logs --no-color --tail 15 langfuse-web 2>&1 | grep -iE 'heap|fatal|out of memory|killed' | tail -3 | sed 's/^/       /'
+     exit 1 ;;
+esac
 pk=$(grep -E '^LANGFUSE_INIT_PROJECT_PUBLIC_KEY=' .env | cut -d= -f2-)
 sk=$(grep -E '^LANGFUSE_INIT_PROJECT_SECRET_KEY=' .env | cut -d= -f2-)
 [ -n "$pk" ] && [ -n "$sk" ] || { bad "thiếu khóa Langfuse trong .env"; exit 1; }
