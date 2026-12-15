@@ -101,12 +101,17 @@ async def mcp_tools(claims: dict) -> dict:
     return tools
 
 
-async def run_python(code: str) -> dict:
+async def sandbox(method: str, path: str, body: dict | None = None) -> dict:
+    """Gọi sandbox-runner nội bộ bằng SANDBOX_TOKEN (người dùng không bao giờ thấy token này)."""
     async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.post(f"{SANDBOX_URL}/run", json={"code": code}, headers={"Authorization": f"Bearer {SANDBOX_TOKEN}"})
+        r = await c.request(method, f"{SANDBOX_URL}{path}", json=body, headers={"Authorization": f"Bearer {SANDBOX_TOKEN}"})
     if r.status_code != 200:
         raise HTTPException(502, f"sandbox trả {r.status_code}")
     return r.json()
+
+
+async def run_python(code: str) -> dict:
+    return await sandbox("POST", "/run", {"code": code})
 
 
 TOOL_CALLS = Counter("day28_agent_tool_calls_total", "Lần gọi tool theo tên và kết quả", ["tool", "outcome"])
@@ -160,6 +165,13 @@ async def tools_call(req: ToolCall, claims: dict = Depends(current_user)):
     return {"tool": req.tool, "result": await call_tool(claims, req.tool, req.args)}
 
 
+@app.get("/sandbox/probe")
+async def sandbox_probe(_: dict = Depends(current_user)):
+    """{kernel, runtime} của container sandbox, để bộ test đối chiếu độc lập với câu trả lời của agent (case 8)."""
+    p = await sandbox("GET", "/probe")
+    return {"kernel": p.get("kernel"), "runtime": p.get("runtime")}
+
+
 # ---------- chat ----------
 def text_of(msg) -> str:
     c = getattr(msg, "content", "")
@@ -198,7 +210,8 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
             available = await mcp_tools(claims)
         except Exception as e:
             raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
-        tools, denied = build_tools(claims, available, call, deny)
+        said: list[str] = []  # tin nhắn người dùng của thread theo thứ tự, điền sau khi đọc checkpoint
+        tools, denied = build_tools(claims, available, call, deny, lambda: said)
         agent = build_agent(claims, tools, app.state.saver)
         cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
         snap = await agent.aget_state(cfg)
@@ -207,6 +220,10 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
         if not resuming and snap.interrupts:
             raise HTTPException(409, "thread đang có yêu cầu chờ duyệt: gọi POST /chat/resume trước")
         before = len(snap.values.get("messages", []))
+        human = [text_of(m) for m in snap.values.get("messages", []) if getattr(m, "type", "") == "human"]
+        if not resuming:
+            human += [m["content"] for m in agent_input["messages"]]
+        said[:] = human
         try:
             result = await agent.ainvoke(agent_input, cfg)
             pending = (await agent.aget_state(cfg)).interrupts
