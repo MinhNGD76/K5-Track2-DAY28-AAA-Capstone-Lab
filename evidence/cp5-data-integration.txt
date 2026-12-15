@@ -1,0 +1,82 @@
+2026-12-15 | Regression Data sau #56 và kiểm tra tương thích #58
+
+1. Tìm tài liệu từ Agent
+Docker riêng, nguồn main 8a9b6bc ghép thử với #58 tại 2b8c6b9 bằng
+git merge-tree. Không đưa mã #58 vào nhánh Data. LiteLLM, TEI CPU,
+MinIO, Qdrant, MCP Knowledge và agent-api chạy thật. Không dùng chat.
+
+Giữ nguyên POST /tools/call với analyst, tool search_documents, top_k=4.
+Câu hỏi: Trần hạn mức tín dụng theo từng phân khúc khách hàng là bao nhiêu?
+
+Chưa khởi động TEI, Qdrant mới:
+agent search_documents 502 Error executing tool search_documents: không gọi được LiteLLM embed: ReadTimeout
+Sau khi TEI healthy, chưa nạp dữ liệu:
+agent search_documents 502 Error executing tool search_documents: Qdrant chưa có collection `docs` (chạy DAG tài liệu: docs_embed)
+Sau khi chạy pipeline/tests/docs_check.py và khôi phục 48 điểm:
+agent search_documents 200 ['DOC-CREDIT-01', 'DOC-CREDIT-02', 'DOC-CREDIT-09', 'DOC-CREDIT-04']
+
+Hai nguyên nhân trên đều tạo được 502. Log cũ chỉ ghi mã HTTP nên
+không thể dùng riêng mã này để xác định lỗi ở lần chạy của nhóm.
+
+pipeline/tests/docs_check.py trong pipeline
+PASS  Qdrant có 48 point = 48 tài liệu nguồn
+PASS  chạy lại với file thật -> Qdrant về 48 point (embed lại 2)
+# 15/15 PASS
+
+python selftest.py trong mcp-knowledge
+# 19/19 PASS
+
+pipeline/tests/knowledge_live.py trong agent-api, chỉ gọi /tools/call
+PASS search_documents + get_document: 5 hits, first=DOC-CREDIT-02
+PASS search_documents + get_document: 9 hits, first=DOC-VENDOR-08
+
+2. Agent và ghi ERP (#56)
+python mcp_real_test.py trong agent-api với MCP Data và MCP Actions thật.
+Trích tên phép kiểm tra, lược thông tin của bản ghi tạm.
+[ĐẠT] chưa duyệt -> chưa có dòng nào (agent chỉ gọi mcp-actions sau khi duyệt)
+[ĐẠT] viewer qua gateway -> mcp-actions Forbidden
+[ĐẠT] sau lời gọi của viewer: 0 dòng
+[ĐẠT] analyst (đã duyệt) tạo -> đúng 1 dòng, id ERP = request_id, đúng khách, số tiền, submitted
+[ĐẠT] gửi lại cùng khóa -> cùng mã, idempotent_replay, vẫn 1 dòng
+[ĐẠT] mcp-data từ chối limit=500 (giới hạn 1..100)
+ĐẠT: 0 case rớt
+
+Thử riêng create_credit_request qua build_tools. Tạo lại tool ba lần
+với cùng sub và tham số. Mô phỏng quyết định interrupt lần lượt từ chối,
+duyệt, duyệt. Ghi thật qua LiteLLM /mcp và đọc lại ERP theo mã thử.
+Agent tool: declined=0, approved twice=1 submitted, same request_id
+Không kiểm tra giao diện duyệt, bộ nhớ hội thoại hoặc /chat.
+
+3. Giao tiếp A2A (#58)
+Starlette TestClient gọi app.build_app() bên trong image research-agent.
+Chỉ thay hàm synthesize bằng hàm liệt kê trích dẫn từ kết quả tìm kiếm.
+Dùng JWT research, LiteLLM /mcp và MCP Knowledge thật. Đối chiếu title,
+content và min_role của từng hit với data/documents/policies.json.
+So sánh artifact sources với các mã trả về. Không đánh giá chất lượng LLM.
+message/send completed [['DOC-CREDIT-01', 'DOC-CREDIT-02', 'DOC-CREDIT-09', 'DOC-CREDIT-04']]
+SendMessage TASK_STATE_COMPLETED [['DOC-CREDIT-01', 'DOC-CREDIT-02', 'DOC-CREDIT-09', 'DOC-CREDIT-04']]
+PASS A2A 0.3/1.0, unauthenticated=401, sources match seed, synthesis stub only
+
+4. Demo Data, project Docker độc lập trên main 8a9b6bc kèm log Demo
+python -X utf8 -u pipeline/tests/run.py --mcp
+Connector and task RUNNING
+Snapshot and replay: {'accounts': 200, 'orders': 2000, 'credit_requests': 300}
+# 17/17 PASS
+MCP snapshot OK: version=0, accounts=200, regions=8
+Demo insert: C-1329901066 CRM=1000000 VND, Gold v1=1000000 VND, lineage v1
+MCP insert OK: version=1, accounts=201, regions=9
+Demo update: C-1329901066 CRM=2000000 VND, Gold v2=2000000 VND, lineage v2
+MCP update OK: version=2, accounts=201, regions=9
+Over-cap: 422, quarantine, publication and Gold unchanged
+Demo invalid: C-1329901066 CRM=401000000 VND, Gold v2=2000000 VND, lineage v2
+MCP invalid OK: version=2, accounts=201, regions=9
+Demo repair: C-1329901066 CRM=3000000 VND, Gold v3=3000000 VND, lineage v3
+MCP repair OK: version=3, accounts=201, regions=9
+Demo delete: C-1329901066 absent from CRM and Gold v4
+MCP delete OK: version=4, accounts=200, regions=8
+# 21/21 PASS
+Actions: Silver requests 302 open_requests 0 -> 2
+MCP actions OK: version=5, accounts=200, regions=8
+Quarantine, lineage and metrics OK
+Documents OK: duplicate IDs rejected, Bronze and approval unchanged
+Exit code 0
