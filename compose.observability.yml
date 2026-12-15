@@ -82,7 +82,7 @@ services:
     mem_limit: 2g
     networks: [obs-net]
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]   # đọc hết phản hồi: --spider ngắt sớm, ClickHouse ghi "Broken pipe" mỗi lần
       interval: 5s
       timeout: 5s
       retries: 20
