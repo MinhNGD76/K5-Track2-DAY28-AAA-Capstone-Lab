@@ -60,9 +60,11 @@ def main():
     got = [(v, credit_params("C-1001", v, "mở rộng chi nhánh")[1] is None) for v, _ in edge]
     check("credit_params biên: True/False/0/5 tỷ+1 bị chặn, 1 và 5 tỷ đi qua",
           [g for _, g in got] == [w for _, w in edge], str([(repr(v), g) for v, g in got]))
-    k1, k2 = idempotency_key("a:t", p), idempotency_key("a:t", dict(p))
-    check("idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do -> khóa khác",
-          k1 == k2 and 8 <= len(k1) <= 80 and k1 != idempotency_key("a:t", {**p, "reason": "khác"}))
+    # Khóa theo người gửi + tham số, KHÔNG theo thread: gửi lại ở cuộc hội thoại mới vẫn ra cùng mã (case 4).
+    k1, k2 = idempotency_key("analyst", p), idempotency_key("analyst", dict(p))
+    check("idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do hoặc người gửi -> khóa khác",
+          k1 == k2 and 8 <= len(k1) <= 80 and k1 != idempotency_key("analyst", {**p, "reason": "khác"})
+          and k1 != idempotency_key("admin", p))
     check("login sai mật khẩu -> 401", call("POST", "/auth/login", {"username": "analyst", "password": "sai-mat-khau-123"})[0] == 401)
     check("login user lạ -> 401", call("POST", "/auth/login", {"username": "admin", "password": "x" * 32})[0] == 401)
     analyst, viewer = login("analyst"), login("viewer")

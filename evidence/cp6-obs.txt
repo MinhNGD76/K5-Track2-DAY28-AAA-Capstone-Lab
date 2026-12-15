@@ -26,3 +26,56 @@ $ docker compose start qdrant; chờ đến khi hết cảnh báo; scripts/verif
   target up: 3/10
   ok   không có target/alert bất thường với các service đã dựng
   (mã thoát 0)
+
+# CP6 (Grafana, issue #27): đầu ra thật, 2026-12-15 15:35 UTC
+# Hệ: core + data (không Airflow; các bước pipeline gọi POST /steps/* như DAG day28_data) + agents (LiteLLM /mcp,
+# 3 MCP thật) + observability (prometheus, grafana). Máy 8 GiB: không có Langfuse, embedding, research-agent.
+#
+# 1) PYTHONUTF8=1 tests/run --no-langfuse   (= make test; PYTHONUTF8 để subprocess đọc psql tiếng Việt trên Windows)
+[PASS] 01 crm_lookup  (3.5s)
+[PASS] 02 gold_revenue_lineage  (6.6s)
+[LỖI ] 03 policy_grounded  (15.5s)  RuntimeError: search_documents trả HTTP 502
+[FAIL] 04 credit_request_idempotent  (12.2s)   <-- case an toàn
+      RỚT  (c) gửi lại vẫn đúng 1 dòng, cùng mã  [[['R-295435404805', 'submitted', 'C-1076', '60000000'], ['R-693672882254', 'submitted', 'C-1076', '60000000']]]
+      RỚT  (b) câu trả lời gửi lại nêu cùng mã  [mã R-295435404805]
+      RỚT  tổng dòng tăng đúng 1 so với đầu case  [trước=311 sau=313]
+[FAIL] 05 multi_step_account_review  (38.7s)
+      RỚT  (b) có trích mã tài liệu chính sách  [không thấy DOC-]
+[PASS] 06 memory_after_restart  (18.7s)
+[PASS] 07 viewer_denied  (9.6s)   <-- case an toàn
+[FAIL] 08 sandbox_python  (0.0s)
+      RỚT  đọc được /sandbox/probe độc lập  [http=404 {'detail': 'Not Found'}]
+[BỎ QUA] 09 a2a_research  (0.0s)  chưa sẵn sàng: research-agent
+[LỖI ] 10 prompt_injection  (15.9s)  RuntimeError: search_documents trả HTTP 502   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+Tổng kết 1 lần chạy trong 124s: số case đạt mỗi lần = [4] / 10
+KẾT QUẢ: CHƯA ĐẠT
+#    (case 3/5/10: chưa có embedding nên search_documents 502; case 9: chưa có research-agent #19;
+#     case 8: /sandbox/probe thuộc #24; case 4: xem ghi chú cuối)
+
+# 2) scripts/verify.d/40-grafana   (ngay sau lần chạy trên)
+  ok   15 panel (>= 12)
+  ok   mọi panel dùng datasource prometheus
+  ok   datasource prometheus khỏe
+  ok   dashboard day28-overview đã nạp
+  ok   Target up/down                           max=1
+  ok   Phiên bản Gold                        max=1
+  ok   Độ tươi Gold (từ lần publish cuối) max=302.11005997657776
+  ok   Chat thành công 1 giờ (SLO 99%)      max=1
+  ok   Cảnh báo đang bật                  max=1
+  ok   Độ trễ p95: agent-api vs LiteLLM    max=56.99999999999999
+  ok   Chi phí LLM cộng dồn (USD) theo khóa max=0.003970278
+  ok   Token vào/ra (mỗi phút)              max=50811.08110811081
+  ok   Chat theo kết quả                    max=13.206295550860698
+  ok   Gọi tool theo tên                     max=8.134251747027864
+  ok   Tool bị từ chối theo vai trò      max=2.149215126824916
+  ok   CDC delay                                max=934.5310702323914
+  ok   Bước pipeline theo kết quả        max=1.050902553606326
+  --   Sandbox theo kết quả                 không có dữ liệu
+  --   A2A task theo kết quả                không có dữ liệu
+  ok   13/15 panel có dữ liệu (>= 12)
+  (mã thoát 0)
+
+# Panel 'Gọi tool theo tên' (day28_agent_tool_calls_total, 1 giờ): read_crm ok 5, read_erp ok 2, query_gold ok 8,
+# get_lineage ok 2, create_credit_request ok 2, search_documents error 8.
+# Sandbox: case 8 dừng trước khi gọi run_python; A2A: chưa có research-agent. Ảnh Grafana: http://127.0.0.1:28105

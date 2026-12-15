@@ -109,7 +109,24 @@ async def run_python(code: str) -> dict:
     return r.json()
 
 
+TOOL_CALLS = Counter("day28_agent_tool_calls_total", "Lần gọi tool theo tên và kết quả", ["tool", "outcome"])
+for _t in auth.TOOL_ROLES:  # khởi tạo sẵn bằng 0 (CONVENTIONS mục 5)
+    for _o in ("ok", "error"):
+        TOOL_CALLS.labels(_t, _o)
+
+
 async def call_tool(claims: dict, tool: str, args: dict):
+    """Gọi tool đã qua kiểm quyền; đếm vào day28_agent_tool_calls_total (nhãn tool luôn thuộc TOOL_ROLES)."""
+    try:
+        result = await _call_tool(claims, tool, args)
+    except Exception:
+        TOOL_CALLS.labels(tool, "error").inc()
+        raise
+    TOOL_CALLS.labels(tool, "ok").inc()
+    return result
+
+
+async def _call_tool(claims: dict, tool: str, args: dict):
     if tool == "run_python":
         return await run_python(str(args.get("code", "")))
     if tool == "ask_research_agent":
@@ -181,7 +198,7 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
             available = await mcp_tools(claims)
         except Exception as e:
             raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
-        tools, denied = build_tools(claims, available, call, deny, key)
+        tools, denied = build_tools(claims, available, call, deny)
         agent = build_agent(claims, tools, app.state.saver)
         cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
         snap = await agent.aget_state(cfg)

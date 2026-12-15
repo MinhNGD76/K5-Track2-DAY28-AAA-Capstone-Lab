@@ -119,6 +119,7 @@ Tên cố định (theo API-SPEC) và service phát ra. Giá trị nhãn do giao
 | `day28_agent_chats_total{outcome}` | agent-api | `ok`, `approval_required`, `error` |
 | `day28_agent_chat_seconds` (histogram) | agent-api | cả lượt chat |
 | `day28_agent_tool_denied_total{tool,role}` | agent-api | `tool` là tên ngắn |
+| `day28_agent_tool_calls_total{tool,outcome}` | agent-api | `tool` là tên ngắn (đã qua kiểm quyền); `outcome` ∈ `ok`, `error` |
 | `day28_pipeline_steps_total{step,outcome}` | pipeline | `step` ∈ bronze, silver, contract, gold, publish, docs_*; `outcome` ∈ `ok`, `error` |
 | `day28_pipeline_gold_version` | pipeline | gauge, phiên bản Gold đã công bố |
 | `day28_pipeline_published_seconds` | pipeline | gauge, unix time lần publish gần nhất |
