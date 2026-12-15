@@ -18,7 +18,9 @@ services:
       - --model=/models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}
       - --runner=pooling
       - --served-model-name=embed
-      - --max-model-len=512
+      # MiniLM chỉ nhận 128 token (max_position_embeddings); đặt lớn hơn thì vLLM thoát ngay lúc khởi động.
+      # pipeline/documents.py cắt đoạn <= 280 ký tự để nằm dưới trần này.
+      - --max-model-len=128
       - --host=0.0.0.0
       - --port=8000
     environment:
@@ -28,6 +30,8 @@ services:
     volumes:
       - ./models:/models:ro
     mem_limit: 4g
+    # vLLM CPU cần 160 MiB /dev/shm lúc khởi động; mặc định Docker chỉ cấp 64 MiB.
+    shm_size: 256m
     networks: [models]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=5)"]
