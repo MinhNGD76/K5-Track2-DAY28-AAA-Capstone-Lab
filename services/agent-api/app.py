@@ -109,7 +109,24 @@ async def run_python(code: str) -> dict:
     return r.json()
 
 
+TOOL_CALLS = Counter("day28_agent_tool_calls_total", "Lần gọi tool theo tên và kết quả", ["tool", "outcome"])
+for _t in auth.TOOL_ROLES:  # khởi tạo sẵn bằng 0 (CONVENTIONS mục 5)
+    for _o in ("ok", "error"):
+        TOOL_CALLS.labels(_t, _o)
+
+
 async def call_tool(claims: dict, tool: str, args: dict):
+    """Gọi tool đã qua kiểm quyền; đếm vào day28_agent_tool_calls_total (nhãn tool luôn thuộc TOOL_ROLES)."""
+    try:
+        result = await _call_tool(claims, tool, args)
+    except Exception:
+        TOOL_CALLS.labels(tool, "error").inc()
+        raise
+    TOOL_CALLS.labels(tool, "ok").inc()
+    return result
+
+
+async def _call_tool(claims: dict, tool: str, args: dict):
     if tool == "run_python":
         return await run_python(str(args.get("code", "")))
     if tool == "ask_research_agent":
