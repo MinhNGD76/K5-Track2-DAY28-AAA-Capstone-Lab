@@ -39,7 +39,9 @@ Từ Bash tại gốc repo, dùng lệnh chỉ đọc dưới đây. Script đă
 docker compose exec -T agent-api python - < pipeline/tests/knowledge_live.py
 ```
 
-- Nếu gặp `ReadTimeout` khi gọi `embed`, kiểm tra LiteLLM, khóa của MCP Knowledge và dịch vụ embedding như bên dưới. API health của Agent chưa xác nhận được bước này.
+- Nếu Agent trả 502 kèm `LiteLLM embed trả HTTP 400` hoặc `413`, thử lại với câu hỏi ngắn hơn. MCP Knowledge cho phép tới 1.000 ký tự, nhưng MiniLM trong cấu hình của nhóm chỉ nhận 128 token. Nếu câu ngắn vẫn lỗi, kiểm tra định dạng yêu cầu và log LiteLLM. Riêng mã 400 chưa đủ để kết luận truy vấn quá dài.
+- Với `embed` trả 401 hoặc 403, kiểm tra quyền dùng mô hình của khóa MCP Knowledge. Với 429, kiểm tra hạn mức và tần suất gọi LiteLLM.
+- Nếu gặp `ReadTimeout` khi gọi `embed`, kiểm tra LiteLLM và dịch vụ embedding như bên dưới. API health của Agent chưa xác nhận được bước này.
 - Nếu thiếu collection `docs`, kiểm tra bốn task của `day28_documents`. Đợi `docs_embed` hoàn tất rồi chạy lại phép thử. Kiểm tra lỗi contract trước khi thử nạp lại.
 - Nếu cả hai truy vấn đạt mà chat vẫn thiếu trích dẫn, kiểm tra `tool_calls` và câu trả lời trong trace. Phép thử chỉ đọc không đánh giá khả năng chống prompt injection của mô hình.
 
@@ -53,7 +55,7 @@ docker compose ps -aq vllm-embedding | xargs -r docker inspect --format 'restart
 docker compose logs --tail 80 vllm-embedding
 ```
 
-Nếu số lần khởi động lại tiếp tục tăng, xem lỗi khởi động đầu tiên. Trên máy tích hợp dùng MiniLM, nhóm từng gặp giới hạn 128 token khi cấu hình 512 và thiếu bộ nhớ chia sẻ (cần 160 MiB, chỉ có 64 MiB). Nếu log báo cùng lỗi, gửi cấu hình `--max-model-len` và `shm_size` cho người phụ trách Gateway. Che khóa trước khi chia sẻ log.
+Nếu số lần khởi động lại tiếp tục tăng, xem lỗi khởi động đầu tiên. Trên máy tích hợp, nhóm từng đặt độ dài đầu vào 512 token trong khi vLLM nhận giới hạn 128 và chỉ có 64 MiB bộ nhớ chia sẻ khi cần 160 MiB. Đối chiếu cấu hình thực tế của profile full với [bản sửa #64](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/pull/64) (`--max-model-len=128`, `shm_size: 256m`). Che khóa trước khi chia sẻ log.
 
 Khi embedding đã hoạt động, kiểm tra lại `docs_embed` và chạy lại phép thử chỉ đọc.
 
