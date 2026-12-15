@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Bộ chấp nhận 10 case (issue #28). `make test` gọi file này; truyền thêm tham số qua ARGS:
+#   make test ARGS="--only 1,4 -v"     tests/run --runs 3     tests/run --list
+# Chỉ dùng thư viện chuẩn của Python (>= 3.9), không cần cài gì.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# --list/--help chỉ liệt kê case, không cần .env (bản clone mới, CI, scripts/verify.d/30-tests-selftest).
+need_env=1
+for a in "$@"; do case "$a" in --list|-h|--help) need_env=0 ;; esac; done
+[ "$need_env" = 0 ] || [ -f .env ] || { echo "tests/run: chưa có .env, chạy 'make up' trước" >&2; exit 2; }
+py=${PYTHON:-python3}
+"$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || { echo "tests/run: cần Python >= 3.9" >&2; exit 2; }
+# Windows: khi output đi qua pipe, Python mặc định cp1252 và không in được tiếng Việt.
+export PYTHONIOENCODING=utf-8
+exec "$py" -m tests.acceptance "$@"
