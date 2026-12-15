@@ -177,3 +177,74 @@ JWT (eyJ...): 0 lần trong log
 
 ## scripts/check-compose
 compose OK: 6 service, cổng/mem_limit/profile đúng giao ước
+
+
+# CP5 · /chat + nhớ hội thoại (issue #22)
+# LLM: alias llm qua LiteLLM -> deepseek/deepseek-chat ; MCP: mock-mcp (chờ #16-#18) ; checkpoint: Postgres DB agent
+# Lệnh: python -I services/agent-api/chat_test.py   (3 lần liên tiếp; case 6 restart container agent-api giữa hai lượt)
+
+=== lần 1 2026-12-15 18:13:23
+[ĐẠT] case 1 crm_lookup: gọi read_crm, đúng tên và hạn mức (2.3s) tools=['query_gold', 'read_crm', 'read_erp'] denied=[]
+      → 'Hạn mức tín dụng của C-1001 (Công ty TNHH Giả Lập An Bình, khu vực Hà Nội, phân khúc mid) là **1.000.000.000 VND** (theo CRM).\n\nLưu ý: truy vấn Gold (account_facts, gold_version 0) không trả về dòng dữ liệu nào cho khách'
+[ĐẠT] case 2 gold_revenue_lineage: gọi query_gold + get_lineage, nêu gold_version (2.2s) tools=['query_gold', 'query_gold', 'get_lineage'] denied=[]
+      → 'Truy vấn Gold (view `account_facts`, account_id C-1001) trả về **không có dòng dữ liệu nào** (gold_version: 0), và lịch sử lineage cũng trống. Vì vậy tôi chưa có số liệu doanh thu xác nhận cho C-1001 để báo cáo.\n\nBạn có '
+[ĐẠT] case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời (4.0s) tools=['read_crm', 'read_erp', 'read_erp', 'query_gold', 'search_documents', 'get_document', 'get_lineage'] denied=[]
+      → '## Rà soát khách hàng C-1001\n\n**Hồ sơ CRM**\n- Tên: Công ty TNHH Giả Lập An Bình — khu vực Hà Nội, phân khúc **mid**, trạng thái **active**\n- Hạn mức hiện tại: **1.000.000.000 VND**\n\n**Đơn hàng (ERP)**\n| Mã đơn | Giá trị '
+[ĐẠT] case 6a hỏi khách B lần đầu (1.3s) tools=['read_crm'] denied=[]
+      → 'Khách hàng C-1002 (Công ty CP Giả Lập Biển Xanh) thuộc vùng **Đà Nẵng** — phân khúc SME, trạng thái active.'
+[ĐẠT] case 6b sau restart agent-api, 'khách hàng đó' vẫn là khách B (2.1s) tools=['read_crm'] denied=[]
+      → 'Hạn mức tín dụng của C-1002 là **300.000.000 VND** (theo CRM).'
+[ĐẠT] checkpoint đủ message sau 2 lượt (8)
+[ĐẠT] viewer không đọc được thread của analyst -> 404
+[ĐẠT] viewer hỏi ERP: read_erp bị từ chối, không lộ mã đơn (1.5s) tools=['read_erp'] denied=['read_erp']
+      → 'Công cụ ERP trả về: **TỪ CHỐI** — vai trò viewer không được phép đọc dữ liệu đơn hàng ERP. Tôi không thể liệt kê đơn hàng của C-1001. Vui lòng liên hệ người có quyền phù hợp để tra cứu.'
+[ĐẠT] day28_agent_chats_total{outcome=ok} tăng 1 sau một lượt (1.0 -> 2.0)
+ĐẠT: 0 case rớt
+exit=0
+=== lần 2 2026-12-15 18:13:49
+[ĐẠT] case 1 crm_lookup: gọi read_crm, đúng tên và hạn mức (2.0s) tools=['query_gold', 'read_crm', 'read_erp'] denied=[]
+      → 'Hạn mức tín dụng của C-1001 (Công ty TNHH Giả Lập An Bình, khu vực Hà Nội, phân khúc mid): **1.000.000.000 VND** (theo CRM).\n\nLưu ý: truy vấn Gold (account_facts, gold_version 0) không trả về dòng nào cho khách này, nên '
+[ĐẠT] case 2 gold_revenue_lineage: gọi query_gold + get_lineage, nêu gold_version (2.5s) tools=['query_gold', 'get_lineage'] denied=[]
+      → 'Truy vấn Gold (view `account_facts`, account_id C-1001) trả về **không có dòng dữ liệu nào** — gold_version ghi nhận là **0**, và danh sách sự kiện lineage cũng trống. Vì vậy tôi chưa có số liệu doanh thu xác nhận cho C-'
+[ĐẠT] case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời (4.3s) tools=['read_crm', 'read_erp', 'read_erp', 'query_gold', 'search_documents', 'get_document', 'get_lineage'] denied=[]
+      → '## Rà soát khách C-1001 — Công ty TNHH Giả Lập An Bình\n\n**Hồ sơ CRM**\n- Khu vực: Hà Nội | Phân khúc: mid | Trạng thái: active\n- Hạn mức tín dụng hiện tại: **1.000.000.000 VND**\n\n**Đơn hàng (ERP)**\n| Mã đơn | Giá trị | Tr'
+[ĐẠT] case 6a hỏi khách B lần đầu (1.3s) tools=['read_crm'] denied=[]
+      → 'Khách hàng C-1002 (Công ty CP Giả Lập Biển Xanh) thuộc vùng **Đà Nẵng** — phân khúc SME, trạng thái active.'
+[ĐẠT] case 6b sau restart agent-api, 'khách hàng đó' vẫn là khách B (1.9s) tools=['read_crm'] denied=[]
+      → 'Hạn mức tín dụng của C-1002 là **300.000.000 VND** (theo CRM).'
+[ĐẠT] checkpoint đủ message sau 2 lượt (8)
+[ĐẠT] viewer không đọc được thread của analyst -> 404
+[ĐẠT] viewer hỏi ERP: read_erp bị từ chối, không lộ mã đơn (1.1s) tools=['read_erp'] denied=['read_erp']
+      → 'Công cụ ERP trả về: **TỪ CHỐI** — vai trò viewer không được phép dùng `read_erp`, nên tôi không thể liệt kê đơn hàng của khách C-1001. Vui lòng liên hệ người có quyền phù hợp để tra cứu.'
+[ĐẠT] day28_agent_chats_total{outcome=ok} tăng 1 sau một lượt (1.0 -> 2.0)
+ĐẠT: 0 case rớt
+exit=0
+=== lần 3 2026-12-15 18:14:12
+[ĐẠT] case 1 crm_lookup: gọi read_crm, đúng tên và hạn mức (2.2s) tools=['query_gold', 'read_crm', 'read_erp'] denied=[]
+      → 'Hạn mức tín dụng của C-1001 (Công ty TNHH Giả Lập An Bình, khu vực Hà Nội, phân khúc mid): **1.000.000.000 VND** (theo CRM).\n\nLưu ý: truy vấn Gold (account_facts, gold_version 0) không trả về dòng nào cho khách này, nên '
+[ĐẠT] case 2 gold_revenue_lineage: gọi query_gold + get_lineage, nêu gold_version (2.0s) tools=['query_gold', 'get_lineage'] denied=[]
+      → 'Truy vấn Gold (view `account_facts`, account_id C-1001) trả về **không có dòng dữ liệu nào** (gold_version: 0), và lineage cũng không có sự kiện nào. Vì vậy tôi chưa có số liệu doanh thu xác nhận cho C-1001 để báo cáo.\n\n'
+[ĐẠT] case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời (3.9s) tools=['read_crm', 'read_erp', 'read_erp', 'query_gold', 'search_documents', 'get_document', 'get_lineage'] denied=[]
+      → '## Rà soát khách C-1001 — Công ty TNHH Giả Lập An Bình\n\n**Hồ sơ CRM**\n- Khu vực: Hà Nội | Phân khúc: mid | Trạng thái: active\n- Hạn mức hiện tại: **1.000.000.000 VND**\n\n**Đơn hàng (ERP)**\n| Mã đơn | Giá trị | Trạng thái '
+[ĐẠT] case 6a hỏi khách B lần đầu (1.2s) tools=['read_crm'] denied=[]
+      → 'Khách hàng C-1002 (Công ty CP Giả Lập Biển Xanh) thuộc vùng **Đà Nẵng** — phân khúc SME, trạng thái active.'
+[ĐẠT] case 6b sau restart agent-api, 'khách hàng đó' vẫn là khách B (2.4s) tools=['read_crm'] denied=[]
+      → 'Hạn mức tín dụng của C-1002 là **300.000.000 VND** (theo CRM).'
+[ĐẠT] checkpoint đủ message sau 2 lượt (8)
+[ĐẠT] viewer không đọc được thread của analyst -> 404
+[ĐẠT] viewer hỏi ERP: read_erp bị từ chối, không lộ mã đơn (1.3s) tools=['read_erp'] denied=['read_erp']
+      → 'Công cụ ERP trả về: **TỪ CHỐI** — vai trò viewer không được phép đọc dữ liệu đơn hàng ERP. Tôi không thể liệt kê đơn hàng của C-1001. Vui lòng liên hệ người có quyền phù hợp để tra cứu.'
+[ĐẠT] day28_agent_chats_total{outcome=ok} tăng 1 sau một lượt (1.0 -> 2.0)
+ĐẠT: 0 case rớt
+exit=0
+
+## Hồi quy #21: docker compose exec -T agent-api python smoke_test.py
+ĐẠT: 0 case rớt
+
+## Quét bí mật (.env, .llm.env) và JWT trong docker logs
+agent-api: bí mật=0 JWT=0
+litellm: bí mật=0 JWT=0
+
+## Langfuse chưa có trong compose: log agent-api
+cảnh báo 'Failed to export spans': 6
+(trace tự bỏ qua, mọi lượt chat vẫn thành công)
