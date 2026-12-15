@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Kiểm tiêu chí xong của issue #7 (gọi từ `make verify`, #4) và ghi bằng chứng vào evidence/cp1-litellm.txt
+# (trưởng nhóm gộp vào evidence/cp1-core.txt).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a
+URL="${LITELLM_URL:-http://127.0.0.1:28108}"
+KEY="$LITELLM_KEY_AGENT_API"
+EMBED_KEY="$LITELLM_KEY_PIPELINE"
+OUT=evidence/cp1-litellm.txt
+fail=0
+check() { if [ "$1" = ok ]; then echo "PASS  $2"; else echo "FAIL  $2"; fail=1; fi; }
+
+{
+  echo "# LiteLLM / embedding — $(date -Iseconds)"
+
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/health/liveliness")
+  [ "$code" = 200 ] && check ok "/health/liveliness -> $code" || check no "/health/liveliness -> $code"
+
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer sk-wrong' "$URL/v1/models")
+  [ "$code" = 401 ] && check ok "key sai -> $code" || check no "key sai -> $code (cần 401)"
+
+  reply=$(curl -s "$URL/v1/chat/completions" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+    -d '{"model":"llm","messages":[{"role":"user","content":"Trả lời đúng một từ: xin chào"}],"max_tokens":20}' \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["choices"][0]["message"]["content"].strip())' 2>/dev/null)
+  [ -n "$reply" ] && check ok "chat qua llm: $reply" || check no "chat qua llm không trả lời"
+
+  dim=$(curl -s "$URL/v1/embeddings" -H "Authorization: Bearer $EMBED_KEY" -H 'Content-Type: application/json' \
+    -d '{"model":"embed","input":["hạn mức tín dụng của khách hàng"]}' \
+    | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["data"][0]["embedding"]))' 2>/dev/null)
+  [ "$dim" = 384 ] && check ok "embed -> $dim chiều" || check no "embed -> '${dim}' chiều (cần 384)"
+
+  echo "chờ 70s để LiteLLM ghi spend theo lô..."; sleep 70
+  curl -s "$URL/spend/logs?api_key=$EMBED_KEY" -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);print("spend logs embed:",len(d))' 2>/dev/null \
+    | grep -q 'embed: [1-9]' && check ok "embed có ghi spend log" || check no "embed chưa có spend log"
+
+  n=$(curl -s "$URL/metrics/" | grep -c '^litellm_')
+  [ "${n:-0}" -gt 0 ] && check ok "/metrics/ có $n dòng litellm_*" || check no "/metrics/ không có litellm_*"
+} | tee "$OUT"
+
+grep -q '^FAIL' "$OUT" && exit 1 || exit 0

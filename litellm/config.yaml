@@ -1,0 +1,39 @@
+# LiteLLM gateway: cổng mô hình duy nhất của hệ (issue #7).
+#   llm   -> mô hình chat của nhóm (đổi qua LLM_MODEL, key LLM_API_KEY trong .llm.env)
+#   embed -> embedding 384 chiều, chạy cục bộ (vllm-embedding; bản dev-lite: TEI), chi phí 0
+# Không có bí mật trong file này: mọi giá trị nhạy cảm đọc từ biến môi trường.
+
+model_list:
+  - model_name: llm
+    litellm_params:
+      model: os.environ/LLM_MODEL          # ví dụ openrouter/anthropic/claude-haiku-4.5
+      api_key: os.environ/LLM_API_KEY
+      # Nếu model chưa có trong bảng giá nội bộ của LiteLLM (spend = 0), bỏ comment và điền giá
+      # (USD / token) của nhà cung cấp — xem TROUBLESHOOTING.md:
+      # input_cost_per_token: 0.000001
+      # output_cost_per_token: 0.000005
+    model_info:
+      mode: chat
+
+  - model_name: embed
+    litellm_params:
+      # vLLM và TEI đều nói giao thức OpenAI /v1/embeddings
+      model: openai/embed
+      api_base: os.environ/EMBED_API_BASE  # compose đặt: http://vllm-embedding:8000/v1
+      api_key: "not-needed"
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+    model_info:
+      mode: embedding
+      output_vector_size: 384
+
+litellm_settings:
+  drop_params: true
+  callbacks: ["prometheus", "langfuse"]   # /metrics/ + trace (LANGFUSE_* trong .env)
+  request_timeout: 120
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL   # Postgres DB `litellm`
+  store_model_in_db: false
+  # spend ghi theo lô (~1 phút), test phải chờ — xem TROUBLESHOOTING.md

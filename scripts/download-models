@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Tải mô hình embedding 384 chiều vào ./models (chỉ một lần; đã có thì bỏ qua). Gọi từ `make models` (#4).
+# Chỉ tải config, tokenizer, safetensors; không cần Python trên máy (chạy trong container).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+REPO="${EMBED_MODEL_REPO:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}"
+DIR="${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}"
+
+if [ -f "models/$DIR/config.json" ] && [ -f "models/$DIR/model.safetensors" ]; then
+  echo "models/$DIR đã có, bỏ qua"; exit 0
+fi
+mkdir -p models
+docker run --rm -v "$(pwd)/models:/models" python:3.12-slim sh -c \
+  "pip install -q --root-user-action=ignore 'huggingface_hub[cli]' && hf download $REPO --local-dir /models/$DIR \
+   --include '*.json' --include '*.safetensors' --include '*.model' --include '1_Pooling/*'"
+rm -rf "models/$DIR/.cache"
+echo "xong: models/$DIR"
