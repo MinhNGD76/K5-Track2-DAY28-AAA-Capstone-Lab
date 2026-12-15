@@ -1,33 +1,56 @@
-"""agent-api (28101): lớp phân quyền thứ nhất + API đối chiếu sự thật cho bộ test (issue #21, API-SPEC)."""
+"""agent-api (28101): phân quyền lớp 1, /tools/call (#21), /chat + nhớ hội thoại (#22). Hợp đồng: docs/API-SPEC.md."""
 import hmac
+import logging
 import os
 import time
+from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import httpx
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import PlainTextResponse
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
 import auth
+from agent import build_agent, build_tools
 from mcp_client import McpClient, McpError
 
 TOOL_CACHE_TTL_S = 300
-LOCAL_TOOLS = {"run_python", "ask_research_agent"}  # không đi qua MCP
+NUDGE = "Hãy viết câu trả lời cuối cùng bằng tiếng Việt cho câu hỏi trước, dựa trên kết quả công cụ ở trên."
+log = logging.getLogger("agent-api")
 
 USERS = {"analyst": os.environ.get("ANALYST_PASSWORD", ""), "viewer": os.environ.get("VIEWER_PASSWORD", "")}
 if any(len(p) < 12 for p in USERS.values()):
     raise SystemExit("ANALYST_PASSWORD/VIEWER_PASSWORD thiếu hoặc quá ngắn")
 SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox-runner:28117")
 SANDBOX_TOKEN = os.environ.get("SANDBOX_TOKEN", "")
+DB_URL = "postgresql://agent_state:{}@{}:5432/agent".format(
+    os.environ.get("AGENT_DB_PASSWORD", ""), os.environ.get("AGENT_DB_HOST", "postgres"))
+LANGFUSE_ON = bool(os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"))
 
 mcp = McpClient(os.environ.get("MCP_URL", "http://litellm:4000/mcp/"), os.environ.get("LITELLM_API_KEY", ""))
 _tool_cache: dict[str, tuple[float, dict]] = {}
 
 DENIED = Counter("day28_agent_tool_denied_total", "Tool bị từ chối theo vai trò", ["tool", "role"])
+CHATS = Counter("day28_agent_chats_total", "Lượt chat theo kết quả", ["outcome"])
+for _o in ("ok", "approval_required", "error"):
+    CHATS.labels(_o)
+# Bucket mặc định dừng ở 10 s; một lượt có nhiều lần gọi tool thường 5-30 s.
+CHAT_SECONDS = Histogram("day28_agent_chat_seconds", "Thời gian một lượt chat", buckets=(0.5, 1, 2, 5, 10, 20, 30, 60, 120))
 
-app = FastAPI(title="agent-api")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with AsyncPostgresSaver.from_conn_string(DB_URL) as saver:
+        await saver.setup()  # tạo bảng checkpoint nếu chưa có; DB `agent` thuộc agent_state
+        app.state.saver = saver
+        yield
+
+
+app = FastAPI(title="agent-api", lifespan=lifespan)
 
 
 # ---------- xác thực ----------
@@ -117,6 +140,77 @@ async def tools_call(req: ToolCall, claims: dict = Depends(current_user)):
     if claims["role"] not in auth.TOOL_ROLES[req.tool]:
         raise HTTPException(403, deny(req.tool, claims["role"]))
     return {"tool": req.tool, "result": await call_tool(claims, req.tool, req.args)}
+
+
+# ---------- chat ----------
+def text_of(msg) -> str:
+    c = getattr(msg, "content", "")
+    if isinstance(c, list):
+        c = "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in c)
+    return c or ""
+
+
+def tracing(claims: dict, key: str) -> dict:
+    """Langfuse: 1 trace `agent-chat` mỗi lượt, session = <user>:<thread>, span cho LLM và từng tool. Không có Langfuse thì bỏ qua."""
+    if not LANGFUSE_ON:
+        return {}
+    from langfuse.langchain import CallbackHandler
+    return {"callbacks": [CallbackHandler()], "metadata": {"langfuse_session_id": key, "langfuse_user_id": claims["sub"]}}
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=4000)
+    thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest, claims: dict = Depends(current_user)):
+    thread_id = req.thread_id or uuid4().hex
+    key = f"{claims['sub']}:{thread_id}"  # người này không đọc được thread của người khác
+    started, outcome = time.monotonic(), "error"
+
+    async def call(name: str, args: dict):
+        try:
+            return await call_tool(claims, name, args)
+        except HTTPException as e:
+            return f"LỖI CÔNG CỤ {name}: {e.detail}"
+
+    try:
+        try:
+            available = await mcp_tools(claims)
+        except Exception as e:
+            raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
+        tools, denied = build_tools(claims, available, call, deny)
+        agent = build_agent(claims, tools, app.state.saver)
+        cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
+        before = len((await agent.aget_state(cfg)).values.get("messages", []))
+        try:
+            result = await agent.ainvoke({"messages": [{"role": "user", "content": req.message}]}, cfg)
+            answer = text_of(result["messages"][-1]).strip()
+            if not answer:  # mô hình dùng hết token cho phần suy luận: nhắc tổng hợp đúng 1 lần
+                result = await agent.ainvoke({"messages": [{"role": "user", "content": NUDGE}]}, cfg)
+                answer = text_of(result["messages"][-1]).strip()
+        except Exception as e:
+            log.warning("chat lỗi: %s", type(e).__name__)  # không log nội dung: có thể chứa dữ liệu người dùng
+            raise HTTPException(502, f"mô hình hoặc công cụ lỗi: {type(e).__name__}")
+        calls = [tc["name"] for m in result["messages"][before:] for tc in (getattr(m, "tool_calls", None) or [])]
+        outcome = "ok"
+        return {"thread_id": thread_id, "status": "done", "answer": answer,
+                "tool_calls": calls, "denied_tools": sorted({c for c in calls if c in denied})}
+    finally:
+        CHATS.labels(outcome).inc()
+        CHAT_SECONDS.observe(time.monotonic() - started)
+
+
+@app.get("/threads/{thread_id}")
+async def get_thread(thread_id: str, claims: dict = Depends(current_user)):
+    tup = await app.state.saver.aget_tuple({"configurable": {"thread_id": f"{claims['sub']}:{thread_id}"}})
+    if tup is None:
+        raise HTTPException(404, "không có thread này")
+    msgs = tup.checkpoint["channel_values"].get("messages", [])
+    return {"thread_id": thread_id, "messages": len(msgs), "checkpoint_id": tup.config["configurable"]["checkpoint_id"],
+            "last": [{"role": m.type, "content": text_of(m)[:300]} for m in msgs[-3:]]}
 
 
 # ---------- vận hành ----------
