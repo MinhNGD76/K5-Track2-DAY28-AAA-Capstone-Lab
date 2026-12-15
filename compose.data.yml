@@ -93,6 +93,9 @@ services:
       INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?Set INGEST_DB_PASSWORD}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      # docs_embed (#15): embed qua LiteLLM alias `embed`, ghi Qdrant `docs`. Hai dịch vụ này chỉ cần khi DAG tài liệu chạy.
+      LITELLM_KEY_PIPELINE: ${LITELLM_KEY_PIPELINE:?Set LITELLM_KEY_PIPELINE}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?Set QDRANT_API_KEY}
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}

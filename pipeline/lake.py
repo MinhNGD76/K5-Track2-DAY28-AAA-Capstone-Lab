@@ -66,7 +66,13 @@ class Lake:
             "contract": silver,
             "gold": silver,
             "publish": [(namespace, "gold/account_facts"), (namespace, "gold/region_summary")],
+            # DAG tài liệu (#15, documents.py)
+            "docs_bronze": [("file", "/app/data/documents/policies.json")],
+            "docs_silver": [(namespace, "bronze/documents")],
+            "docs_contract": [(namespace, "silver/documents")],
+            "docs_embed": [(namespace, "silver/documents")],
         }[step]
+        output_ns = {"serving.": "postgresql://postgres/capstone", "qdrant/": "qdrant://qdrant:6333"}
         event = {
             "eventType": state, "eventTime": now.isoformat(),
             "producer": "urn:vin-day28:pipeline",
@@ -76,7 +82,8 @@ class Lake:
                 "_producer": "urn:vin-day28:pipeline", "_schemaURL": "urn:vin-day28:airflow:v1",
                 "airflow_run_id": airflow_id}}},
             "inputs": [{"namespace": ns, "name": name} for ns, name in inputs],
-            "outputs": [{"namespace": "postgresql://postgres/capstone" if name.startswith("serving.") else namespace, "name": name, "outputFacets": {
+            "outputs": [{"namespace": next((ns for p, ns in output_ns.items() if name.startswith(p)), namespace),
+                         "name": name, "outputFacets": {
                 "outputStatistics": {
                     "_producer": "urn:vin-day28:pipeline",
                     "_schemaURL": "https://openlineage.io/spec/facets/1-0-2/OutputStatisticsOutputDatasetFacet.json",

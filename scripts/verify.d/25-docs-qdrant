@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Kiểm DAG tài liệu (issue #15): 4 bước docs_* qua API pipeline, Qdrant `docs` 384 chiều cosine + payload index,
+# chạy lại không embed lại, tìm kiếm lọc min_role trong truy vấn, kịch bản sửa/xóa/vi phạm contract.
+# Cần pipeline, litellm, qdrant và dịch vụ embedding đang chạy. Ghi phần "qdrant-docs" của evidence/cp3-lakehouse.txt.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp3-lakehouse.txt
+
+for s in pipeline litellm qdrant; do
+  if [ -z "$(docker compose ps --status running -q "$s" 2>/dev/null)" ]; then
+    echo "  ($s chưa chạy, bỏ qua)"; exit 0
+  fi
+done
+
+result=$(docker compose exec -T pipeline python - < pipeline/tests/docs_check.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+section=$'## qdrant-docs\n'"$result"$'\n## end qdrant-docs'
+if [ -f "$OUT" ] && grep -q '^## qdrant-docs$' "$OUT"; then
+  awk -v s="$section" '/^## qdrant-docs$/{print s; skip=1; next} /^## end qdrant-docs$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc
