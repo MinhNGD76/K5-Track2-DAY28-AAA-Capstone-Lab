@@ -7,7 +7,7 @@
 #   - ScrapeDown của các target đó; PipelineStalled khi pipeline hoặc airflow-scheduler chưa chạy (máy lite)
 # Service đã có container (kể cả đã thoát) mà target down thì là lỗi thật.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 dir=observability/prometheus
 img=prom/prometheus:v3.5.0
 prom=http://127.0.0.1:28106

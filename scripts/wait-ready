@@ -9,7 +9,7 @@
 #
 # Dùng:  scripts/wait-ready [--timeout GIÂY]   (mặc định 600, hoặc biến WAIT_TIMEOUT)
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 
 timeout=${WAIT_TIMEOUT:-600}
 while [ $# -gt 0 ]; do
@@ -30,7 +30,8 @@ jobs=$(jq -r '.services | to_entries[] | select(.value.restart == "no") | .key' 
 # Mỗi dòng: <service> <ok|wait|fail> <mô tả>
 check_all() {
   local ps
-  ps=$(docker compose ps -a --format json | jq -s '.') || ps='[]'
+  # Compose >= 2.21 in mỗi container một dòng JSON; bản cũ in một mảng. `flatten` nhận cả hai.
+  ps=$(docker compose ps -a --format json | jq -s 'flatten') || ps='[]'
   local s
   for s in $services; do
     local row state health code

@@ -6,7 +6,7 @@
 #     -> Redis (hàng đợi) -> worker -> ClickHouse hoạt động
 # Langfuse chưa chạy (máy lite, profile full chưa bật) thì bỏ qua. Không in giá trị bí mật.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 url=http://127.0.0.1:28109
 fail=0
 ok()  { echo "  ok   $*"; }
