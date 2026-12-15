@@ -69,3 +69,21 @@ PASS  get_document({'doc_id': 'DOC-NONE-99'}) -> lỗi: không tìm thấy tài 
 PASS  metric: day28_mcp_tool_calls_total{outcome="ok",server="mcp-knowledge",tool="search_documents"} 6.0
 # 19/19 PASS
 ## end mcp-knowledge
+
+## mcp-gateway
+# LiteLLM /mcp selftest — 2026-12-15T14:42:42+0000 — http://litellm:4000/mcp/
+PASS  không có x-litellm-api-key -> Client error '401 Unauthorized' for url 'http://litellm:4000
+PASS  key agent-api: tools/list có 8/8 tool: ['mcp_actions-create_credit_request', 'mcp_data-describe_dataset', 'mcp_data-get_lineage', 'mcp_data-query_gold', 'mcp_data-read_crm', 'mcp_data-read_erp', 'mcp_knowledge-get_document', 'mcp_knowledge-search_documents']
+PASS  key research-agent chỉ thấy mcp_knowledge: ['mcp_knowledge-get_document', 'mcp_knowledge-search_documents']
+PASS  key pipeline (không có quyền MCP) -> Client error '403 Forbidden' for url 'http://litellm:4000/mc
+PASS  JWT viewer qua LiteLLM -> mcp-data từ chối read_erp: read_erp: Forbidden: vai trò viewer không được gọi read_erp
+PASS  JWT viewer qua LiteLLM -> mcp-actions từ chối, 0 dòng mới: create_credit_request: Forbidden: vai trò viewer không được 
+PASS  JWT viewer qua LiteLLM -> read_crm được: 1 dòng
+PASS  JWT analyst qua LiteLLM -> read_erp được: 1 dòng 
+PASS  JWT viewer qua LiteLLM -> search_documents chỉ trả min_role ['viewer'] 
+PASS  JWT giả (khóa khác, role admin) -> MCP tự verify, từ chối: read_erp: Unauthorized: JWT không hợp lệ (Signature verifica
+PASS  chỉ có key LiteLLM, không có JWT người dùng -> từ chối: read_crm: Unauthorized: thiếu JWT người dùng trong header Au
+PASS  JWT gắn cho mcp_data không được chuyển sang mcp_knowledge: search_documents: Unauthorized: thiếu JWT người dùng trong h
+PASS  header dạng x-mcp-mcp-data-authorization (gạch ngang) KHÔNG được chuyển tiếp: read_crm: Unauthorized: thiếu JWT người dùng trong
+# 13/13 PASS
+## end mcp-gateway

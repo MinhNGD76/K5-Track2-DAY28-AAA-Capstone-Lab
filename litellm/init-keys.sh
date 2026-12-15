@@ -7,21 +7,23 @@ set -eu
 URL="${LITELLM_URL:-http://litellm:4000}"
 AUTH="Authorization: Bearer ${LITELLM_MASTER_KEY}"
 
-register() { # key alias models(json) budget(rỗng = không giới hạn)
-  key=$1 alias=$2 models=$3 budget=${4:-null}
-  body="{\"key\":\"$key\",\"key_alias\":\"$alias\",\"models\":$models,\"max_budget\":$budget,\"metadata\":{\"service\":\"$alias\"}}"
+register() { # key alias models(json) budget(rỗng = không giới hạn) mcp_servers(json, rỗng = không có quyền MCP)
+  key=$1 alias=$2 models=$3 budget=${4:-null} mcp=${5:-[]}
+  body="{\"key\":\"$key\",\"key_alias\":\"$alias\",\"models\":$models,\"max_budget\":$budget,\"metadata\":{\"service\":\"$alias\"},\"object_permission\":{\"mcp_servers\":$mcp}}"
   code=$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" "$URL/key/info?key=$key")
   if [ "$code" = 200 ]; then
     curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/json' -X POST "$URL/key/update" -d "$body"
-    echo "= $alias: cập nhật models=$models budget=$budget"
+    echo "= $alias: cập nhật models=$models budget=$budget mcp=$mcp"
   else
     curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/json' -X POST "$URL/key/generate" -d "$body"
-    echo "+ $alias: tạo models=$models budget=$budget"
+    echo "+ $alias: tạo models=$models budget=$budget mcp=$mcp"
   fi
 }
 
-# Quyền tối thiểu: agent-api chỉ gọi llm (embed do mcp-knowledge gọi). Quyền MCP của key bổ sung ở #18.
-register "$LITELLM_KEY_AGENT_API"     agent-api      '["llm"]'   "$AGENT_API_BUDGET"
-register "$LITELLM_KEY_RESEARCH"      research-agent '["llm"]'   "$RESEARCH_BUDGET"
+# Quyền tối thiểu: agent-api chỉ gọi llm (embed do mcp-knowledge gọi) và 3 MCP server qua /mcp (#18);
+# research-agent chỉ cần mcp_knowledge. Tên server MCP là tên trong litellm/config.yaml (mcp_servers).
+# Key chỉ quyết định thấy server nào; từng MCP server vẫn tự verify JWT người dùng và TOOL_ROLES.
+register "$LITELLM_KEY_AGENT_API"     agent-api      '["llm"]'   "$AGENT_API_BUDGET" '["mcp_data","mcp_knowledge","mcp_actions"]'
+register "$LITELLM_KEY_RESEARCH"      research-agent '["llm"]'   "$RESEARCH_BUDGET"  '["mcp_knowledge"]'
 register "$LITELLM_KEY_PIPELINE"      pipeline       '["embed"]' ""
 register "$LITELLM_KEY_MCP_KNOWLEDGE" mcp-knowledge  '["embed"]' ""

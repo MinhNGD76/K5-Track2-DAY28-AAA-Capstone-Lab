@@ -3,8 +3,8 @@
 - Streamable HTTP tại /mcp, cổng 28112; /health và /metrics công khai (CONVENTIONS mục 5).
 - Mỗi tool tự verify JWT người dùng lấy từ HEADER của request MCP (không từ tham số tool), rồi kiểm
   TOOL_ROLES bằng module dùng chung day28_auth: không tin agent-api hay LiteLLM.
-  Header: `Authorization: Bearer <jwt>` (gọi thẳng, hoặc LiteLLM chuyển tiếp) hoặc
-  `x-mcp-mcp-data-authorization: Bearer <jwt>` (cùng tên header agent-api gửi cho LiteLLM).
+  Header: `Authorization: Bearer <jwt>` (gọi thẳng, hoặc LiteLLM chuyển tiếp từ `x-mcp-mcp_data-authorization`,
+  xem litellm/README.md) hoặc `x-mcp-mcp-data-authorization: Bearer <jwt>` khi gọi thẳng.
 - CRM/ERP đọc bằng vai trò `agent_app` trong giao dịch read-only. Gold qua API pipeline; mọi kết quả
   từ Gold kèm `gold_version`.
 - Tên tool là tên ngắn; LiteLLM tự thêm tiền tố `mcp-data-` khi gom server.
