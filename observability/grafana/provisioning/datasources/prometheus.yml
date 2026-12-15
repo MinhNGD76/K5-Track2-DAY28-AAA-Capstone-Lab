@@ -1,0 +1,12 @@
+# Datasource Prometheus (issue #27). uid cố định để dashboard tham chiếu, không phụ thuộc thứ tự tạo.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 10s   # bằng scrape_interval, để $__rate_interval đúng
