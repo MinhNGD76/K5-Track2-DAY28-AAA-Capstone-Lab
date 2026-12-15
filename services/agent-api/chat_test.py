@@ -47,6 +47,7 @@ def chat(token, message, thread_id=None):
 UNITS = {"": 1, "triệu": 1_000_000, "tỷ": 1_000_000_000}
 NO_DATA = re.compile(r"không có (dữ liệu|dòng|số liệu|bản ghi)|không tìm thấy|chưa có (dữ liệu|số liệu)", re.I)
 VERSION = re.compile(r"(?:gold[_ ]?version|phiên bản)[^\d\n]{0,25}?(\d+)", re.I)
+REVENUE = re.compile(r"doanh thu|confirmed_total_vnd|tổng giá trị", re.I)
 
 
 def norm(s: str) -> str:
@@ -73,13 +74,29 @@ def case1_ok(r: dict, acc: dict) -> bool:
             and money_in(r["answer"], acc["credit_vnd"]))
 
 
+def revenue_amounts(text: str) -> set[int]:
+    """Chỉ số tiền gắn với doanh thu: bỏ nhãn phiên bản và mã khách, rồi lấy số trong mệnh đề đứng SAU chữ "doanh thu"
+    (mệnh đề kết thúc ở xuống dòng, ';' hoặc '.,!?' + khoảng trắng). Số nhỏ hơn 1.000 ("2 đơn") không phải tiền, trừ 0."""
+    clean = re.sub(r"\bC-\d+", " ", VERSION.sub(" ", unicodedata.normalize("NFC", text)))
+    out = set()
+    for clause in re.split(r"\n|;|[.,!?](?=\s|$)", clean):
+        m = REVENUE.search(clause)
+        if m:
+            out |= {x for x in amounts(clause[m.end():]) if x == 0 or x >= 1_000}
+    return out
+
+
 def case2_ok(r: dict, row: dict | None, version: int) -> bool:
-    """ACCEPTANCE case 2: gọi query_gold + get_lineage; doanh thu khớp Gold (không có dòng != 0 VND); gold_version đúng."""
+    """ACCEPTANCE case 2: gọi query_gold + get_lineage; doanh thu khớp Gold; gold_version đúng.
+
+    Có dòng: mọi số tiền nói về doanh thu phải đúng bằng confirmed_total_vnd (kể cả 0).
+    Không có dòng: phải báo thiếu dữ liệu và không khai số doanh thu nào (kể cả 0)."""
     versions = {int(v) for v in VERSION.findall(r["answer"])}
+    revenue = revenue_amounts(r["answer"])
     if row is None:
-        revenue_ok = NO_DATA.search(r["answer"]) is not None and 0 not in amounts(r["answer"])
+        revenue_ok = NO_DATA.search(r["answer"]) is not None and not revenue
     else:
-        revenue_ok = money_in(r["answer"], row["confirmed_total_vnd"])
+        revenue_ok = revenue == {row["confirmed_total_vnd"]}
     return {"query_gold", "get_lineage"} <= set(r["tool_calls"]) and versions == {version} and revenue_ok
 
 
@@ -105,6 +122,18 @@ def self_check() -> int:
         (case2_ok({"answer": "Doanh thu 120.000.000 VND, gold_version 7", "tool_calls": ["query_gold"]}, row, 7), False),
         (case2_ok(r2("Gold không có dữ liệu cho khách này (gold_version 7)"), None, 7), True),
         (case2_ok(r2("Doanh thu 0 VND, gold_version 7"), None, 7), False),  # không có dòng mà báo 0
+        # review lần 2: số phiên bản / hạn mức / mã khách không được tính là doanh thu
+        (case2_ok(r2("Doanh thu 999 triệu VND, gold_version 0"), {"confirmed_total_vnd": 0}, 0), False),
+        (case2_ok(r2("Doanh thu 0 VND, gold_version 0"), {"confirmed_total_vnd": 0}, 0), True),  # có dòng, tổng 0
+        (case2_ok(r2("Không có dữ liệu, gold_version 0"), None, 0), True),  # pipeline bắt đầu từ phiên bản 0
+        (case2_ok(r2("Hạn mức 200 triệu VND, doanh thu 999 triệu VND, gold_version 7"), {"confirmed_total_vnd": 200_000_000}, 7), False),
+        (case2_ok(r2("Doanh thu 200 triệu, nhưng doanh thu khác là 999 triệu, gold_version 7"), {"confirmed_total_vnd": 200_000_000}, 7), False),
+        (case2_ok(r2("Không có dữ liệu Gold cho C-1003, doanh thu 0 VND (gold_version 7)"), None, 7), False),
+        # mẫu theo câu trả lời thật của LLM (log chat_test): Markdown, mã khách, số đơn, hạn mức ở dòng khác
+        (case2_ok(r2("Doanh thu xác nhận của C-1001: **200.000.000 VND** (2 đơn/đơn hàng đã xác nhận), theo **gold_version 7**."),
+                  {"confirmed_total_vnd": 200_000_000}, 7), True),
+        (case2_ok(r2("**C-1001 (Hà Nội)** — theo Gold **gold_version 7**:\n\n- Doanh thu xác nhận: **200.000.000 VND** (2 đơn)\n"
+                     "- Hạn mức tín dụng: 1.000.000.000 VND\n- Yêu cầu đang mở: 0"), {"confirmed_total_vnd": 200_000_000}, 7), True),
     ]
     bad = [i for i, (got, want) in enumerate(samples) if got != want]
     print(f"[{'ĐẠT' if not bad else 'RỚT'}] self-check điều kiện case 1, 2: {len(samples)} mẫu, sai ở {bad}", flush=True)
