@@ -1,32 +1,46 @@
 #!/usr/bin/env bash
-# CP1: MinIO có đủ 3 bucket; Qdrant bật API key (thiếu header -> 401, đúng khóa -> 200).
-# Đọc khóa từ .env; không in giá trị bí mật.
+# CP1: MinIO có đủ 3 bucket; Qdrant bật API key (thiếu header -> 401, đúng khóa -> 200);
+# mọi cổng publish của project chỉ nghe trên 127.0.0.1. Đọc khóa từ .env; không in giá trị bí mật.
+# Service chưa có container (chưa `make up`) thì bỏ qua phần của nó, không tự dựng gì.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 set -a; . ./.env; set +a
 fail=0
 ok()  { echo "  ok   $*"; }
 bad() { echo "  FAIL $*"; fail=1; }
+running() { [ -n "$(docker compose ps -q --status running "$1" 2>/dev/null)" ]; }
 
 # MinIO: chạy lại job khởi tạo (idempotent) và đọc danh sách bucket.
-out=$(docker compose run --rm --no-deps minio-init 2>&1) || { bad "minio-init lỗi"; echo "$out"; exit 1; }
-for b in lake artifacts langfuse; do
-  if grep -q "${b}/" <<<"$out"; then ok "bucket $b"; else bad "thiếu bucket $b"; fi
-done
+if running minio; then
+  out=$(docker compose run --rm --no-deps minio-init 2>&1) || { bad "minio-init lỗi"; echo "$out"; exit 1; }
+  for b in lake artifacts langfuse; do
+    if grep -q "${b}/" <<<"$out"; then ok "bucket $b"; else bad "thiếu bucket $b"; fi
+  done
+else
+  echo "  (minio chưa chạy, bỏ qua phần bucket)"
+fi
 
 # Qdrant: không khóa -> 401; sai khóa -> 401; đúng khóa -> 200.
-p=28107
-c0=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$p/collections")
-c1=$(curl -s -o /dev/null -w '%{http_code}' -H 'api-key: sai-khoa' "http://127.0.0.1:$p/collections")
-c2=$(curl -s -o /dev/null -w '%{http_code}' -H "api-key: ${QDRANT_API_KEY}" "http://127.0.0.1:$p/collections")
-if [ "$c0" = 401 ]; then ok "qdrant thiếu api-key -> 401"; else bad "qdrant thiếu api-key trả $c0 (cần 401)"; fi
-if [ "$c1" = 401 ]; then ok "qdrant sai api-key -> 401"; else bad "qdrant sai api-key trả $c1 (cần 401)"; fi
-if [ "$c2" = 200 ]; then ok "qdrant đúng api-key -> 200"; else bad "qdrant đúng api-key trả $c2 (cần 200)"; fi
-
-# Cổng publish chỉ nghe trên 127.0.0.1, không lộ ra mạng ngoài.
-if ss -ltn 2>/dev/null | awk '{print $4}' | grep -E ':(28103|28104|28107)$' | grep -vE '^127\.0\.0\.1:'; then
-  bad "có cổng nghe ngoài 127.0.0.1"
+if running qdrant; then
+  p=28107
+  c0=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$p/collections")
+  c1=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'api-key: sai-khoa' "http://127.0.0.1:$p/collections")
+  c2=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "api-key: ${QDRANT_API_KEY}" "http://127.0.0.1:$p/collections")
+  if [ "$c0" = 401 ]; then ok "qdrant thiếu api-key -> 401"; else bad "qdrant thiếu api-key trả $c0 (cần 401)"; fi
+  if [ "$c1" = 401 ]; then ok "qdrant sai api-key -> 401"; else bad "qdrant sai api-key trả $c1 (cần 401)"; fi
+  if [ "$c2" = 200 ]; then ok "qdrant đúng api-key -> 200"; else bad "qdrant đúng api-key trả $c2 (cần 200)"; fi
 else
-  ok "cổng 28103/28104/28107 chỉ trên 127.0.0.1"
+  echo "  (qdrant chưa chạy, bỏ qua phần API key)"
+fi
+
+# Cổng publish: hỏi Docker thay vì `ss` (Git Bash trên Windows và macOS không có ss; Docker Desktop publish
+# cổng ở VM của nó). Áp cho mọi container của project, không chỉ core.
+ports=$(docker compose ps --format '{{.Service}} {{.Ports}}' 2>/dev/null | grep -E -- '->' || true)
+if [ -z "$ports" ]; then
+  echo "  (chưa có container nào publish cổng, bỏ qua phần cổng)"
+else
+  exposed=$(tr ',' '\n' <<<"$ports" | grep -- '->' | grep -vE '127\.0\.0\.1:[0-9]+->' || true)
+  if [ -n "$exposed" ]; then bad "cổng nghe ngoài 127.0.0.1:"; sed 's/^/       /' <<<"$exposed"
+  else ok "$(grep -c . <<<"$ports") service publish cổng, tất cả chỉ trên 127.0.0.1"; fi
 fi
 exit $fail
