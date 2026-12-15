@@ -7,4 +7,25 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
-services: {}
+services:
+  sandbox-runner:
+    <<: *service-defaults
+    build: ./services/sandbox-runner
+    profiles: [agents]
+    mem_limit: 384m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?chạy scripts/init-env}
+    volumes:
+      # Rủi ro đã biết (TROUBLESHOOTING): ai chiếm runner là điều khiển được Docker host. Không publish cổng,
+      # chỉ nằm trên sandbox-net (internal), người gọi không chọn được image/mount/mạng.
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [sandbox-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28117/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s # lần đầu kéo image sandbox
