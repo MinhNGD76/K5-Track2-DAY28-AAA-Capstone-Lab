@@ -84,10 +84,11 @@ Log và trace **không** được chứa giá trị của bất kỳ biến bí 
 ## 3. JWT và phân quyền
 
 - HS256, `iss = "vin-day28"`, claims `sub`, `role`, `iat`, `exp`. Bắt buộc có `exp`, `sub`, `role`. Cấm thuật toán `none`. `role` ∈ {`viewer`, `analyst`, `admin`, `research`}, ngoài tập này là Forbidden.
-- TTL: token đăng nhập của người dùng 3600 s; token role `research` do research-agent tự cấp cho chính nó 120 s. **[chờ chốt: duydang2k4]**
+- TTL: token đăng nhập của người dùng 3600 s; token role `research` do research-agent tự cấp cho chính nó 120 s, ký mới cho từng tác vụ (`day28_auth.RESEARCH_TTL_S`).
 - Mô-đun ký/kiểm JWT dùng chung và bảng `TOOL_ROLES` do Gateway/Tools viết (issue #11), mọi service Python import cùng một bản. Agent-api kiểm vai trò trước khi gọi, **từng** MCP server kiểm lại.
-- JWT người dùng đi qua LiteLLM `/mcp` bằng header `x-mcp-<tên-server>-authorization` với `<tên-server>` là `mcp-data`, `mcp-knowledge`, `mcp-actions`. **[chờ chốt: duydang2k4]** vì phụ thuộc cách LiteLLM đặt tên.
-- Tài liệu có `min_role` theo thứ tự viewer < analyst < admin; role `research` được coi ngang `analyst` khi lọc tài liệu. **[chờ chốt: duydang2k4]**
+- Trên LiteLLM, tên server MCP dùng **gạch dưới**: `mcp_data`, `mcp_knowledge`, `mcp_actions` (LiteLLM v1.111 từ chối tên có `-`). Hostname compose vẫn là `mcp-data`, `mcp-knowledge`, `mcp-actions`. Tool qua gateway có tên `<server>-<tool>`, ví dụ `mcp_data-read_crm`.
+- JWT người dùng đi qua LiteLLM `/mcp` bằng header `x-mcp-<tên server trên LiteLLM>-authorization: Bearer <jwt>`, ví dụ `x-mcp-mcp_data-authorization`; LiteLLM chuyển tiếp thành `Authorization` tới đúng server đó. Dạng gạch ngang (`x-mcp-mcp-data-authorization`) **không** được LiteLLM chuyển tiếp. Khi gọi thẳng MCP server (không qua LiteLLM), server nhận `Authorization` hoặc cả hai dạng header trên. Virtual key chỉ thấy các server trong `object_permission.mcp_servers` của nó (`litellm/init-keys.sh`).
+- Tài liệu có `min_role` theo thứ tự viewer < analyst < admin; role `research` được coi ngang `analyst` khi lọc tài liệu (`day28_auth.doc_roles_for`).
 
 `TOOL_ROLES` (từ API-SPEC):
 
@@ -103,7 +104,7 @@ Log và trace **không** được chứa giá trị của bất kỳ biến bí 
 | `run_python` | viewer, analyst, admin |
 | `ask_research_agent` | analyst, admin |
 
-Tên công cụ trong `tool_calls` và nhãn metric là **tên ngắn** (`read_crm`, không phải `mcp-data-read_crm`).
+Tên công cụ trong `tool_calls` và nhãn metric là **tên ngắn** (`read_crm`, không phải `mcp_data-read_crm`).
 
 ## 4. Token nội bộ và virtual key
 

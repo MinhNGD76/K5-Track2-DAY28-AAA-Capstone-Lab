@@ -4,7 +4,7 @@
 #
 # Quy tắc, theo từng service trong `docker compose config` của profile hiện hành:
 #   - job một lần (restart: "no")  -> phải thoát mã 0; thoát mã khác 0 là lỗi ngay
-#   - service có healthcheck       -> phải healthy
+#   - service có healthcheck       -> phải healthy (biết có healthcheck từ `docker compose config`)
 #   - service không có healthcheck -> chỉ cần đang chạy
 #
 # Dùng:  scripts/wait-ready [--timeout GIÂY]   (mặc định 600, hoặc biến WAIT_TIMEOUT)
@@ -26,6 +26,10 @@ cfg=$(docker compose config --format json) || { echo "wait-ready: docker compose
 services=$(jq -r '.services | keys[]' <<<"$cfg")
 [ -n "$services" ] || { echo "wait-ready: không có service nào trong profile đang bật"; exit 0; }
 jobs=$(jq -r '.services | to_entries[] | select(.value.restart == "no") | .key' <<<"$cfg")
+# Có healthcheck hay không lấy từ cấu hình, KHÔNG đoán qua trường Health của `ps`: ngay sau mỗi lần restart Docker
+# báo running với Health rỗng trong chốc lát, nên service đang chết lặp lại (vllm-embedding sai --max-model-len)
+# từng bị tính là sẵn sàng.
+checked=$(jq -r '.services | to_entries[] | select(.value.healthcheck and (.value.healthcheck.disable != true)) | .key' <<<"$cfg")
 
 # Mỗi dòng: <service> <ok|wait|fail> <mô tả>
 check_all() {
@@ -45,9 +49,9 @@ check_all() {
     else
       case "$state" in
         running)
-          if   [ -z "$health" ] || [ "$health" = healthy ]; then echo "$s ok ${health:-đang chạy}"
-          elif [ "$health" = unhealthy ];                   then echo "$s wait unhealthy"
-          else echo "$s wait $health"; fi ;;
+          if ! grep -qx "$s" <<<"$checked"; then echo "$s ok đang chạy (không có healthcheck)"
+          elif [ "$health" = healthy ];     then echo "$s ok healthy"
+          else echo "$s wait ${health:-chưa có kết quả healthcheck}"; fi ;;
         exited|dead) echo "$s fail $state (mã $code)" ;;
         *) echo "$s wait $state" ;;
       esac
