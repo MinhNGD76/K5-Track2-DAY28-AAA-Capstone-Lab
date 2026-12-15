@@ -1,0 +1,5 @@
+services:
+  mcp-data:
+    ports: !reset []
+  mcp-actions:
+    ports: !reset []

@@ -165,6 +165,22 @@ elif phase == "invalid":
     rejected = json.load(s3.get_object(Bucket="lake", Key=obj["Key"])["Body"])
     assert rejected["rows"]["segment_cap"][0]["id"] == sys.argv[2]
     print("Over-cap: 422, quarantine, publication and Gold unchanged")
+elif phase == "actions":
+    account, ids = sys.argv[2], json.loads(sys.argv[3])
+    path = "/facts/" + account
+    before = get(path)
+    ingest(len(ids))
+    requests = table("silver/credit_requests").to_pylist()
+    added = [r for r in requests if r["id"] in ids]
+    assert sorted(r["id"] for r in added) == ids
+    assert all(r["account_id"] == account and r["status"] == "submitted" for r in added)
+    assert get(path) == before
+    publish()
+    after = get(path)
+    assert after["gold_version"] > before["gold_version"]
+    assert after["confirmed_total_vnd"] == before["confirmed_total_vnd"]
+    assert after["open_requests"] == before["open_requests"] + len(ids)
+    print("Actions: Silver requests", len(requests), "open_requests", before["open_requests"], "->", after["open_requests"])
 elif phase == "quarantine":
     producer = Producer({"bootstrap.servers": "kafka:9092"})
     for value in [b"bad json", b'{"op":"c","after":null}', b'[]']:
