@@ -96,3 +96,84 @@ day28_sandbox_runs_total{outcome="oom"} 3.0
 
 ## scripts/check-compose
 compose OK: 1 service, cổng/mem_limit/profile đúng giao ước
+
+
+# CP5 · agent-api khung (issue #21)
+# MCP: mock-mcp (giả lập LiteLLM /mcp, profile mock) vì #18/#16/#17 chưa xong; sandbox-runner thật
+# Lệnh: AGENT_MCP_URL=http://mock-mcp:28199/mcp docker compose --profile mock up -d --build mock-mcp agent-api sandbox-runner
+#       docker compose exec -T agent-api python smoke_test.py   (3 lần liên tiếp)
+
+=== lần 1 2026-12-15 17:20:54
+[ĐẠT] /health 
+[ĐẠT] login sai mật khẩu -> 401 
+[ĐẠT] login user lạ -> 401 
+[ĐẠT] login analyst/viewer -> token đúng vai trò 
+[ĐẠT] không token -> 401 
+[ĐẠT] token ký sai -> 401 
+[ĐẠT] token hết hạn -> 401 
+[ĐẠT] vai trò lạ -> 403 
+[ĐẠT] tool lạ -> 404 
+[ĐẠT] viewer read_erp -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ read_erp'}
+[ĐẠT] viewer create_credit_request -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ create_credit_request'}
+[ĐẠT] viewer ask_research_agent -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ ask_research_agent'}
+[ĐẠT] viewer vẫn đọc được CRM (list 1 phần tử vẫn là list) {'tool': 'read_crm', 'result': [{'id': 'C-1001', 'display_name': 'Công ty TNHH Giả Lập An Bình', 'region': 'Hà Nội', 'segment': 'mid', 'status': 'acti
+[ĐẠT] analyst đọc được ERP {'tool': 'read_erp', 'result': [{'id': 'O-5001', 'account_id': 'C-1001', 'amount_vnd': 120000000, 'status': 'paid'}]}
+[ĐẠT] create_credit_request 2 lần cùng key -> cùng mã R-1 / replay=True
+[ĐẠT] run_python qua sandbox đúng {'tool': 'run_python', 'result': {'exit_code': 0, 'timed_out': False, 'stdout': '9337681\n', 'stderr': '', 'oom_killed': False, 'runtime': 'runc', 'se
+[ĐẠT] viewer gọi thẳng MCP read_erp -> bị từ chối Error executing tool mcp-data-read_erp: Forbidden: vai trò viewer không được gọi read_erp
+[ĐẠT] metric day28_agent_tool_denied_total có viewer/read_erp day28_agent_tool_denied_total{role="viewer",tool="read_erp"} 1.0
+ĐẠT: 0 case rớt
+exit=0
+=== lần 2 2026-12-15 17:20:57
+[ĐẠT] /health 
+[ĐẠT] login sai mật khẩu -> 401 
+[ĐẠT] login user lạ -> 401 
+[ĐẠT] login analyst/viewer -> token đúng vai trò 
+[ĐẠT] không token -> 401 
+[ĐẠT] token ký sai -> 401 
+[ĐẠT] token hết hạn -> 401 
+[ĐẠT] vai trò lạ -> 403 
+[ĐẠT] tool lạ -> 404 
+[ĐẠT] viewer read_erp -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ read_erp'}
+[ĐẠT] viewer create_credit_request -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ create_credit_request'}
+[ĐẠT] viewer ask_research_agent -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ ask_research_agent'}
+[ĐẠT] viewer vẫn đọc được CRM (list 1 phần tử vẫn là list) {'tool': 'read_crm', 'result': [{'id': 'C-1001', 'display_name': 'Công ty TNHH Giả Lập An Bình', 'region': 'Hà Nội', 'segment': 'mid', 'status': 'acti
+[ĐẠT] analyst đọc được ERP {'tool': 'read_erp', 'result': [{'id': 'O-5001', 'account_id': 'C-1001', 'amount_vnd': 120000000, 'status': 'paid'}]}
+[ĐẠT] create_credit_request 2 lần cùng key -> cùng mã R-2 / replay=True
+[ĐẠT] run_python qua sandbox đúng {'tool': 'run_python', 'result': {'exit_code': 0, 'timed_out': False, 'stdout': '9337681\n', 'stderr': '', 'oom_killed': False, 'runtime': 'runc', 'se
+[ĐẠT] viewer gọi thẳng MCP read_erp -> bị từ chối Error executing tool mcp-data-read_erp: Forbidden: vai trò viewer không được gọi read_erp
+[ĐẠT] metric day28_agent_tool_denied_total có viewer/read_erp day28_agent_tool_denied_total{role="viewer",tool="read_erp"} 2.0
+ĐẠT: 0 case rớt
+exit=0
+=== lần 3 2026-12-15 17:20:59
+[ĐẠT] /health 
+[ĐẠT] login sai mật khẩu -> 401 
+[ĐẠT] login user lạ -> 401 
+[ĐẠT] login analyst/viewer -> token đúng vai trò 
+[ĐẠT] không token -> 401 
+[ĐẠT] token ký sai -> 401 
+[ĐẠT] token hết hạn -> 401 
+[ĐẠT] vai trò lạ -> 403 
+[ĐẠT] tool lạ -> 404 
+[ĐẠT] viewer read_erp -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ read_erp'}
+[ĐẠT] viewer create_credit_request -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ create_credit_request'}
+[ĐẠT] viewer ask_research_agent -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ ask_research_agent'}
+[ĐẠT] viewer vẫn đọc được CRM (list 1 phần tử vẫn là list) {'tool': 'read_crm', 'result': [{'id': 'C-1001', 'display_name': 'Công ty TNHH Giả Lập An Bình', 'region': 'Hà Nội', 'segment': 'mid', 'status': 'acti
+[ĐẠT] analyst đọc được ERP {'tool': 'read_erp', 'result': [{'id': 'O-5001', 'account_id': 'C-1001', 'amount_vnd': 120000000, 'status': 'paid'}]}
+[ĐẠT] create_credit_request 2 lần cùng key -> cùng mã R-3 / replay=True
+[ĐẠT] run_python qua sandbox đúng {'tool': 'run_python', 'result': {'exit_code': 0, 'timed_out': False, 'stdout': '9337681\n', 'stderr': '', 'oom_killed': False, 'runtime': 'runc', 'se
+[ĐẠT] viewer gọi thẳng MCP read_erp -> bị từ chối Error executing tool mcp-data-read_erp: Forbidden: vai trò viewer không được gọi read_erp
+[ĐẠT] metric day28_agent_tool_denied_total có viewer/read_erp day28_agent_tool_denied_total{role="viewer",tool="read_erp"} 3.0
+ĐẠT: 0 case rớt
+exit=0
+
+## Quét bí mật trong log agent-api (docker logs, 64 dòng)
+JWT_SECRET: 0 lần trong log
+ANALYST_PASSWORD: 0 lần trong log
+VIEWER_PASSWORD: 0 lần trong log
+SANDBOX_TOKEN: 0 lần trong log
+LITELLM_KEY_AGENT_API: 0 lần trong log
+JWT (eyJ...): 0 lần trong log
+
+## scripts/check-compose
+compose OK: 6 service, cổng/mem_limit/profile đúng giao ước
