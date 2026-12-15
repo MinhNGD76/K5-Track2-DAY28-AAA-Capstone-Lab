@@ -4,10 +4,10 @@ Mỗi người tự điền dòng của mình (họ tên, MSSV) bằng PR riêng
 
 | Họ tên | MSSV | GitHub | Vai chính | Vai phụ (review chéo PR của) |
 |---|---|---|---|---|
-| _(điền)_ | _(điền)_ | [MinhNGD76](https://github.com/MinhNGD76) | Trưởng nhóm: Platform + Observability + Tích hợp | Data |
-| _(điền)_ | _(điền)_ | [NhMinh-2610](https://github.com/NhMinh-2610) | Data | Agent |
-| _(điền)_ | _(điền)_ | [duydang2k4](https://github.com/duydang2k4) | Gateway/Tools | Trưởng nhóm |
-| _(điền)_ | _(điền)_ | [vindpd203](https://github.com/vindpd203) | Agent | Gateway/Tools |
+| Nguyễn Đình Minh | 2A202603898 | [MinhNGD76](https://github.com/MinhNGD76) | Trưởng nhóm: Platform + Observability + Tích hợp | Data |
+| Nguyễn Nhật Minh | 2A202603745 | [NhMinh-2610](https://github.com/NhMinh-2610) | Data | Agent |
+| Đặng Quang Duy | 2A202603984 | [duydang2k4](https://github.com/duydang2k4) | Gateway/Tools | Trưởng nhóm |
+| Phạm Đức Vinh | 2A202603849 | [vindpd203](https://github.com/vindpd203) | Agent | Gateway/Tools |
 
 ## Phạm vi từng vai
 
