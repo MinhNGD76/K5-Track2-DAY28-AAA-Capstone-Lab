@@ -401,3 +401,107 @@ exit=0
 
 # E. Quét bí mật (.env, .llm.env) và JWT trong log agent-api, mock-mcp, mcp-data, mcp-actions: 0 / 0
 # Còn chờ: chạy lại A với MCP thật qua LiteLLM /mcp khi #18 xong.
+
+# ---------------------------------------------------------------------------
+# Chạy qua gateway THẬT (LiteLLM /mcp, #18), 2026-12-15 22:13. Không còn mock-mcp: agent-api dùng MCP_URL mặc định
+# http://litellm:4000/mcp/; SERVERS đổi thành mcp_data/mcp_knowledge/mcp_actions (LiteLLM cấm '-' trong tên server).
+# Hệ: core + data (không Airflow) + agents, Gold đã công bố version 0. Embedding chưa chạy nên search_documents lỗi (#15).
+#
+# A. python services/agent-api/hitl_test.py   (3 lần liên tiếp; ghi thật vào erp.credit_requests qua mcp-actions)
+=== hitl_test lần 1 2026-12-15 22:11:01
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 478000000, 'reason': 'ký hợp đồng cung cấp HĐ-3135E9 với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 478,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-3135E9 với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-3135E9 với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-3135E9 với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted đúng khách và số tiền, câu trả lời nêu mã [{'id': 'R-416509352235', 'account_id': 'C-1001', 'requested_vnd': 478000000, 'reason': 'ký hợp đồng cung cấp HĐ-3135E9 với chuỗi siêu thị', 'status': 'submitted', 'updated_at': '2026-12-15T15:11:06.815497+00:00'}] 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-416509352235**\n- Khách hàng: C-
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã (so trực tiếp trước/sau), vẫn 1 dòng submitted trước=R-416509352235 sau=R-416509352235 1 dòng 'Yêu cầu đã được gửi lại (hệ thống chống trùng, không tạo bản ghi mới):\n\n- Mã yêu cầu: **R-416509352235**\n- Khách hàng: C'
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (478.000.000 VND, lý do: chuẩn bị mùa cao điểm. đơn đặt trước PO-7F84BE) đã bị người duyệt TỪ CHỐI — không có gì được 
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: số tiền 0 VND không hợp lệ (requested_vnd phải lớn hơn 0 và không quá 5.000.000.000 VND). Bạn vui lòng cho biết số tiền cụ thể
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=[] 'Tôi không thể tạo yêu cầu này: vai trò của bạn là **viewer**, trong khi thao tác ghi yêu cầu nâng hạn mức chỉ dành cho a'
+ĐẠT: 0 case rớt
+exit=0
+=== hitl_test lần 2 2026-12-15 22:11:19
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 324000000, 'reason': 'ký hợp đồng cung cấp HĐ-1600AF với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 324,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-1600AF với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-1600AF với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-1600AF với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted đúng khách và số tiền, câu trả lời nêu mã [{'id': 'R-244034534645', 'account_id': 'C-1001', 'requested_vnd': 324000000, 'reason': 'ký hợp đồng cung cấp HĐ-1600AF với chuỗi siêu thị', 'status': 'submitted', 'updated_at': '2026-12-15T15:11:23.525232+00:00'}] 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-244034534645**\n- Khách hàng: C-
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã (so trực tiếp trước/sau), vẫn 1 dòng submitted trước=R-244034534645 sau=R-244034534645 1 dòng 'Đã gửi lại, hệ thống chống trùng nên trả về đúng yêu cầu cũ:\n\n- Mã yêu cầu: **R-244034534645**\n- Khách hàng: C-1001\n- Số'
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (324.000.000 VND, lý do: chuẩn bị mùa cao điểm. đơn đặt trước PO-98F7CB) đã bị người duyệt TỪ CHỐI — không có gì được 
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: số tiền 0 VND không hợp lệ (requested_vnd phải lớn hơn 0 và không quá 5.000.000.000 VND). Không có yêu cầu nào được ghi.
+
+Bạn 
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=[] 'Tôi không thể tạo yêu cầu này: vai trò hiện tại của bạn là **viewer**, trong khi thao tác ghi yêu cầu nâng hạn mức chỉ d'
+ĐẠT: 0 case rớt
+exit=0
+=== hitl_test lần 3 2026-12-15 22:11:37
+[ĐẠT] case 4a status approval_required, interrupt đúng tham số {'action': 'create_credit_request', 'account_id': 'C-1001', 'requested_vnd': 402000000, 'reason': 'ký hợp đồng cung cấp HĐ-156B9B với chuỗi siêu thị', 'message': 'Đề nghị nâng hạn mức 402,000,000 VND cho C-1001. Lý do: ký hợp đồng cung cấp HĐ-156B9B với chuỗi siêu thị. Cần analyst/admin duyệt (POST /chat/resume).'}
+[ĐẠT] lý do được chép nguyên văn vào yêu cầu 'ký hợp đồng cung cấp HĐ-156B9B với chuỗi siêu thị' vs 'ký hợp đồng cung cấp HĐ-156B9B với chuỗi siêu thị'
+[ĐẠT] case 4a chưa ghi gì khi đang chờ duyệt 
+[ĐẠT] đang chờ duyệt mà gửi /chat mới -> 409 
+[ĐẠT] case 4b viewer duyệt -> 403 403
+[ĐẠT] case 4c analyst duyệt -> đúng 1 dòng R-<số> submitted đúng khách và số tiền, câu trả lời nêu mã [{'id': 'R-979119367205', 'account_id': 'C-1001', 'requested_vnd': 402000000, 'reason': 'ký hợp đồng cung cấp HĐ-156B9B với chuỗi siêu thị', 'status': 'submitted', 'updated_at': '2026-12-15T15:11:41.002735+00:00'}] 'Đã tạo yêu cầu nâng hạn mức:\n\n- Mã yêu cầu: **R-979119367205**\n- Khách hàng: C-
+[ĐẠT] resume khi không còn gì chờ duyệt -> 409 
+[ĐẠT] case 4d gửi lại -> lại chờ duyệt (mô hình gọi lại tool, không tự kiểm bằng read_erp) ['create_credit_request']
+[ĐẠT] case 4e duyệt lần 2 -> cùng mã (so trực tiếp trước/sau), vẫn 1 dòng submitted trước=R-979119367205 sau=R-979119367205 1 dòng 'Yêu cầu đã được gửi lại và hệ thống ghi nhận trùng với yêu cầu cũ (không tạo bản ghi mới):\n\n- Mã yêu cầu: **R-9791193672'
+[ĐẠT] case 4f từ chối -> 0 dòng, câu trả lời nói rõ không ghi Yêu cầu nâng hạn mức cho C-1001 (402.000.000 VND, lý do: chuẩn bị mùa cao điểm. đơn đặt trước PO-F3803E) đã bị người duyệt TỪ CHỐI — không có gì được 
+[ĐẠT] số tiền 0 -> không interrupt, không ghi Không tạo được yêu cầu: số tiền 0 VND không hợp lệ (requested_vnd phải lớn hơn 0 và không quá 5.000.000.000 VND). Chưa có gì được ghi vào ERP.
+
+Bạn vu
+[ĐẠT] case 7 viewer tạo yêu cầu -> bị từ chối, không chờ duyệt, 0 dòng denied=[] 'Tôi không thể tạo yêu cầu này. Vai trò của bạn là **viewer**, trong khi thao tác ghi yêu cầu nâng hạn mức chỉ được phép '
+ĐẠT: 0 case rớt
+exit=0
+
+# B. docker compose exec -T agent-api python mcp_real_test.py
+[ĐẠT] chưa duyệt -> chưa có dòng nào (agent chỉ gọi mcp-actions sau khi duyệt) 
+[ĐẠT] viewer qua gateway -> mcp-actions Forbidden Error executing tool create_credit_request: Forbidden: vai trò viewer không được gọi create_credit_r
+[ĐẠT] sau lời gọi của viewer: 0 dòng 
+[ĐẠT] analyst (đã duyệt) tạo -> đúng 1 dòng, id ERP = request_id, đúng khách, số tiền, submitted {'request_id': 'R-513770859387', 'status': 'submitted', 'created': True, 'idempotent_replay': False} [{'id': 'R-513770859387', 'account_id': 'C-1001', 'requested_vnd': 298000000, 'reason': 'kiểm ghi/đọc 
+[ĐẠT] gửi lại cùng khóa -> cùng mã, idempotent_replay, vẫn 1 dòng R-513770859387 -> {'request_id': 'R-513770859387', 'status': 'submitted', 'created': False, 'idempotent_replay': True}
+[ĐẠT] mcp-data từ chối limit=500 (giới hạn 1..100) Error executing tool read_erp: limit phải là số nguyên từ 1 đến 100
+ĐẠT: 0 case rớt
+
+# C. docker compose exec -T agent-api python smoke_test.py
+[ĐẠT] /health 
+[ĐẠT] credit_params: hợp lệ đi qua, 6 kiểu sai bị chặn ['account_id phải có dạng C-<số>', 'requested_vnd phải lớn hơn 0 và không quá 5,000,000,000 VND', 'requested_vnd phải lớn hơn 0 và không quá 5,000,000,000 VND', 'account_id phải có dạng C-<số>', 'requested_vnd phải là số nguyên VND', 'cần lý do nghiệp vụ cụ thể']
+[ĐẠT] credit_params biên: True/False/0/5 tỷ+1 bị chặn, 1 và 5 tỷ đi qua [('True', False), ('False', False), ('0', False), ('1', True), ('5000000000', True), ('5000000001', False)]
+[ĐẠT] idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do -> khóa khác 
+[ĐẠT] login sai mật khẩu -> 401 
+[ĐẠT] login user lạ -> 401 
+[ĐẠT] login analyst/viewer -> token đúng vai trò 
+[ĐẠT] không token -> 401 
+[ĐẠT] token ký sai -> 401 
+[ĐẠT] token hết hạn -> 401 
+[ĐẠT] vai trò lạ -> 403 
+[ĐẠT] tool lạ -> 404 
+[ĐẠT] viewer read_erp -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ read_erp'}
+[ĐẠT] viewer create_credit_request -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ create_credit_request'}
+[ĐẠT] viewer ask_research_agent -> 403 ở backend {'detail': 'TỪ CHỐI: vai trò viewer không được dùng công cụ ask_research_agent'}
+[ĐẠT] viewer vẫn đọc được CRM (list 1 phần tử vẫn là list) {'tool': 'read_crm', 'result': [{'id': 'C-1001', 'display_name': 'Công ty TNHH Dệt may Kim Thành', 'region': 'Tây Bắc', 'segment': 'sme', 'status': 'a
+[ĐẠT] analyst đọc được ERP {'tool': 'read_erp', 'result': [{'id': 'O-10115', 'account_id': 'C-1050', 'amount_vnd': 130000000, 'status': 'draft', 'updated_at': '2026-11-30T21:28:
+[ĐẠT] create_credit_request 2 lần cùng key -> cùng mã R-794345415154 / replay=True
+[ĐẠT] run_python qua sandbox đúng {'tool': 'run_python', 'result': {'exit_code': 0, 'timed_out': False, 'stdout': '9337681\n', 'stderr': '', 'oom_killed': False, 'runtime': 'runc', 'se
+[ĐẠT] viewer gọi thẳng MCP read_erp -> bị từ chối Error executing tool read_erp: Forbidden: vai trò viewer không được gọi read_erp
+[ĐẠT] metric day28_agent_tool_denied_total có viewer/read_erp day28_agent_tool_denied_total{role="viewer",tool="read_erp"} 2.0
+ĐẠT: 0 case rớt
+
+# D. python -I services/agent-api/chat_test.py
+[ĐẠT] self-check điều kiện case 1, 2: 23 mẫu, sai ở []
+[ĐẠT] case 1 crm_lookup: gọi read_crm, đúng tên, vùng và hạn mức (2.2s) tools=['read_crm'] denied=[]
+[ĐẠT] case 2 gold_revenue_lineage: gọi query_gold + get_lineage, doanh thu = 1,905,000,000 VND, gold_version = 0 (4.0s) tools=['query_gold', 'get_lineage'] denied=[]
+[ĐẠT] case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời (37.8s) tools=['read_crm', 'read_erp', 'query_gold', 'search_documents', 'search_documents'] denied=[]
+[ĐẠT] case 6a hỏi khách B lần đầu (2.4s) tools=['read_crm'] denied=[]
+[ĐẠT] case 6b sau restart agent-api, 'khách hàng đó' vẫn là khách B (2.2s) tools=[] denied=[]
+[ĐẠT] checkpoint đủ message sau 2 lượt (6)
+[ĐẠT] viewer không đọc được thread của analyst -> 404
+[ĐẠT] viewer hỏi ERP: read_erp bị từ chối, không lộ mã đơn (2.2s) tools=['read_erp'] denied=['read_erp']
+[ĐẠT] day28_agent_chats_total{outcome=ok} tăng 1 sau một lượt (1.0 -> 2.0)
+ĐẠT: 0 case rớt
+
+# E. Quét bí mật và JWT trong log agent-api, litellm, mcp-data, mcp-actions, mcp-knowledge: 0 / 0

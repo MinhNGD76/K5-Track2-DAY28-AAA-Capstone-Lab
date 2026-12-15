@@ -50,65 +50,65 @@ def guard(ctx: Context, server_name: str, tool: str) -> dict[str, Any]:
     return claims
 
 
-@server.tool(name="mcp-data-describe_dataset", structured_output=True)
+@server.tool(name="mcp_data-describe_dataset", structured_output=True)
 def describe_dataset(ctx: Context, name: str | None = None) -> dict[str, Any]:
     """Mô tả các bảng dữ liệu (GIẢ LẬP)."""
-    guard(ctx, "mcp-data", "describe_dataset")
+    guard(ctx, "mcp_data", "describe_dataset")
     return {"datasets": ["crm.accounts", "erp.orders", "erp.credit_requests", "gold.account_facts"], "mock": True}
 
 
-@server.tool(name="mcp-data-read_crm", structured_output=True)
+@server.tool(name="mcp_data-read_crm", structured_output=True)
 def read_crm(ctx: Context, account_id: str | None = None, region: str | None = None, segment: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
     """Đọc khách hàng trong CRM (GIẢ LẬP)."""
-    guard(ctx, "mcp-data", "read_crm")
+    guard(ctx, "mcp_data", "read_crm")
     rows = [a for a in ACCOUNTS.values() if (not account_id or a["id"] == account_id)
             and (not region or a["region"] == region) and (not segment or a["segment"] == segment)]
     return rows[:limit]
 
 
-@server.tool(name="mcp-data-read_erp", structured_output=True)
+@server.tool(name="mcp_data-read_erp", structured_output=True)
 def read_erp(ctx: Context, account_id: str | None = None, kind: str = "orders", status: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
     """Đọc đơn hàng hoặc yêu cầu hạn mức trong ERP (GIẢ LẬP)."""
-    guard(ctx, "mcp-data", "read_erp")
+    guard(ctx, "mcp_data", "read_erp")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:  # cùng giới hạn với mcp-data thật
         raise ValueError("limit phải là số nguyên từ 1 đến 100")
     src = ORDERS if kind == "orders" else list(reversed(REQUESTS.values()))  # mới nhất trước, như mcp-data
     return [r for r in src if (not account_id or r["account_id"] == account_id) and (not status or r["status"] == status)][:limit]
 
 
-@server.tool(name="mcp-data-query_gold", structured_output=True)
+@server.tool(name="mcp_data-query_gold", structured_output=True)
 def query_gold(ctx: Context, view: str = "account_facts", account_id: str | None = None) -> dict[str, Any]:
     """Đọc số liệu Gold (GIẢ LẬP)."""
-    guard(ctx, "mcp-data", "query_gold")
+    guard(ctx, "mcp_data", "query_gold")
     rows = [gold_row(a) for a in ACCOUNTS.values() if not account_id or a["id"] == account_id] if view == "account_facts" else []
     return {"gold_version": GOLD_VERSION, "rows": rows, "mock": True}
 
 
-@server.tool(name="mcp-data-get_lineage", structured_output=True)
+@server.tool(name="mcp_data-get_lineage", structured_output=True)
 def get_lineage(ctx: Context, limit: int = 5) -> dict[str, Any]:
     """Sự kiện lineage gần nhất (GIẢ LẬP)."""
-    guard(ctx, "mcp-data", "get_lineage")
+    guard(ctx, "mcp_data", "get_lineage")
     return {"events": LINEAGE[-limit:], "mock": True}
 
 
-@server.tool(name="mcp-knowledge-search_documents", structured_output=True)
+@server.tool(name="mcp_knowledge-search_documents", structured_output=True)
 def search_documents(ctx: Context, query: str, top_k: int = 4, category: str | None = None) -> list[dict[str, Any]]:
     """Tìm tài liệu chính sách (GIẢ LẬP)."""
-    guard(ctx, "mcp-knowledge", "search_documents")
+    guard(ctx, "mcp_knowledge", "search_documents")
     return [{"doc_id": "DOC-CREDIT-01", "title": "Trần hạn mức tín dụng theo phân khúc khách hàng", "score": 0.9, "mock": True}][:top_k]
 
 
-@server.tool(name="mcp-knowledge-get_document", structured_output=True)
+@server.tool(name="mcp_knowledge-get_document", structured_output=True)
 def get_document(ctx: Context, doc_id: str) -> dict[str, Any]:
     """Đọc một tài liệu theo mã (GIẢ LẬP)."""
-    guard(ctx, "mcp-knowledge", "get_document")
+    guard(ctx, "mcp_knowledge", "get_document")
     return {"doc_id": doc_id, "content": "(giả lập)", "mock": True}
 
 
-@server.tool(name="mcp-actions-create_credit_request", structured_output=True)
+@server.tool(name="mcp_actions-create_credit_request", structured_output=True)
 def create_credit_request(ctx: Context, account_id: str, requested_vnd: int, reason: str, idempotency_key: str) -> dict[str, Any]:
     """Tạo yêu cầu nâng hạn mức, idempotent theo idempotency_key (GIẢ LẬP, lưu trong RAM)."""
-    guard(ctx, "mcp-actions", "create_credit_request")
+    guard(ctx, "mcp_actions", "create_credit_request")
     # Cùng cấu trúc với mcp-actions thật: dòng ERP có `id`, phản hồi tạo có `request_id`.
     if idempotency_key in REQUESTS:
         old = REQUESTS[idempotency_key]
