@@ -12,6 +12,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 from pydantic import BaseModel, Field
 
 from bronze import bronze
+from documents import docs_bronze, docs_contract, docs_embed, docs_silver
 from lake import Lake
 from silver import silver
 from quality import ContractViolation, TABLES, contract
@@ -98,6 +99,27 @@ def publish_gold(body: StepRequest):
     return execute(publish, body)
 
 
+# DAG tài liệu (#15): JSON chính sách -> Bronze -> Silver -> contract -> Qdrant `docs`. Xem documents.py.
+@app.post("/steps/docs_bronze", dependencies=[Depends(authorize)])
+def run_docs_bronze(body: StepRequest):
+    return execute(docs_bronze, body)
+
+
+@app.post("/steps/docs_silver", dependencies=[Depends(authorize)])
+def run_docs_silver(body: StepRequest):
+    return execute(docs_silver, body)
+
+
+@app.post("/steps/docs_contract", dependencies=[Depends(authorize)])
+def run_docs_contract(body: StepRequest):
+    return execute(docs_contract, body)
+
+
+@app.post("/steps/docs_embed", dependencies=[Depends(authorize)])
+def run_docs_embed(body: StepRequest):
+    return execute(docs_embed, body)
+
+
 @app.get("/publication", dependencies=[Depends(authorize)])
 def publication():
     manifest = lake.get(MANIFEST)
@@ -143,7 +165,7 @@ def regions():
 @app.get("/tables", dependencies=[Depends(authorize)])
 def tables():
     from deltalake.exceptions import TableNotFoundError
-    paths = ["bronze/cdc", *("silver/" + t for t in TABLES), "silver/documents",
+    paths = ["bronze/cdc", *("silver/" + t for t in TABLES), "bronze/documents", "silver/documents",
              "gold/account_facts", "gold/region_summary"]
     result = {}
     for path in paths:
