@@ -10,8 +10,12 @@ if [ -f "models/$DIR/config.json" ] && [ -f "models/$DIR/model.safetensors" ]; t
   echo "models/$DIR đã có, bỏ qua"; exit 0
 fi
 mkdir -p models
-docker run --rm -v "$(pwd)/models:/models" python:3.12-slim sh -c \
+# Container chạy root: xóa .cache và chown về user của host ngay trong container,
+# nếu không thì trên WSL/Linux user thường không xóa/ghi được các file này.
+# Git Bash trên Windows: dùng đường dẫn dạng D:/... và tắt chuyển đổi đường dẫn của MSYS cho tham số -v.
+HOST_MODELS="$(pwd -W 2>/dev/null || pwd)/models"
+MSYS_NO_PATHCONV=1 docker run --rm -v "$HOST_MODELS:/models" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" python:3.12-slim sh -c \
   "pip install -q --root-user-action=ignore 'huggingface_hub[cli]' && hf download $REPO --local-dir /models/$DIR \
-   --include '*.json' --include '*.safetensors' --include '*.model' --include '1_Pooling/*'"
-rm -rf "models/$DIR/.cache"
+   --include '*.json' --include '*.safetensors' --include '*.model' --include '1_Pooling/*' \
+   && rm -rf /models/$DIR/.cache && chown -R \$HOST_UID:\$HOST_GID /models"
 echo "xong: models/$DIR"

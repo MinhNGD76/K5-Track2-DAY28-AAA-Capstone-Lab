@@ -43,8 +43,10 @@ services:
     profiles: [agents]
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     env_file:
-      - path: .llm.env            # LLM_API_KEY, LLM_MODEL (chỉ litellm nạp file này)
-        required: true
+      # LLM_API_KEY, LLM_MODEL (chỉ litellm nạp file này). Không bắt buộc ở mức compose để
+      # `config`/`make verify` chạy được trên máy không có LLM (init-env --skip-llm); init-env kiểm file khi cần.
+      - path: .llm.env
+        required: false
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?chạy scripts/init-env}
       DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?chạy scripts/init-env}@postgres:5432/litellm
@@ -69,10 +71,10 @@ services:
 
   # Job một lần: đăng ký virtual key (giá trị lấy từ .env) với ngân sách và alias được dùng. Chạy lại an toàn.
   litellm-init:
+    <<: *service-defaults
     image: curlimages/curl:8.11.1
     profiles: [agents]
-    restart: "no"
-    security_opt: ["no-new-privileges:true"]
+    restart: "no"                 # job một lần
     entrypoint: ["sh", "/litellm-init.sh"]
     environment:
       LITELLM_URL: http://litellm:4000

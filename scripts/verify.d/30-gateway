@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Kiểm tiêu chí xong của issue #7 (gọi từ `make verify`, #4) và ghi bằng chứng vào evidence/cp1-litellm.txt
+# Kiểm tiêu chí xong của issue #7 (chạy trong `make verify`) và ghi bằng chứng vào evidence/cp1-litellm.txt
 # (trưởng nhóm gộp vào evidence/cp1-core.txt). Chỉ cần curl/grep/sed (chạy được trên Linux, WSL, Git Bash).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 set -a; [ -f .env ] && . ./.env; set +a
 URL="${LITELLM_URL:-http://127.0.0.1:28108}"
 KEY="${LITELLM_KEY_AGENT_API:?thiếu LITELLM_KEY_AGENT_API trong .env}"
