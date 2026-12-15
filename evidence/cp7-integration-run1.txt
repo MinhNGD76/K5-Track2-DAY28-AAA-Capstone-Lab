@@ -12,13 +12,17 @@ chốc lát (lấy mẫu 0,1 s trong 25 s: 2/75 mẫu). wait-ready coi Health r�
 Sửa: lấy danh sách service có healthcheck từ `docker compose config`; service có healthcheck phải healthy.
 Thử lại trên chính stack đó: "HẾT GIỜ sau 20s, 22/23 sẵn sàng. Chưa xong: vllm-embedding wait starting", mã 1, in log.
 
-Lỗi 2 (vllm-embedding, compose.gateway.yml #7, CHƯA sửa trong repo, chỉ thử trên bản clone):
+Lỗi 2 (vllm-embedding, compose.gateway.yml #7, đã sửa trong PR #61 sau lần chạy này):
   a) "User-specified max_model_len (512) is greater than the derived max_model_len (max_position_embeddings=128 ...)"
      -> --max-model-len=128 (mô hình paraphrase-multilingual-MiniLM-L12-v2 chỉ nhận 128 token).
   b) "Insufficient space in /dev/shm for shared-memory allocation: 160 MiB required, 64 MiB free"
      -> shm_size: 256m.
   Sau a+b: vllm-embedding healthy, 0 restart, embed qua LiteLLM 384 chiều; RAM 3,77 / 4 GiB.
   Trước đây chỉ thử bằng TEI (bản lite) nên lỗi không lộ ra.
+  Kiểm lại từ chính repo sau khi sửa (project riêng d28vllm, chỉ vllm-embedding): healthy sau 117 s, 0 restart,
+  shm 256 MiB, RAM 3,70 / 4 GiB. Câu ngắn 9 token -> 200, 384 chiều; đoạn 280 ký tự (CHUNK_CHARS) 74 token -> 200.
+  Hạn chế còn lại: đầu vào > 128 token (truy vấn 1000 ký tự) -> 400 "maximum context length is 128 tokens";
+  gửi kèm truncate_prompt_tokens=128 thì 200. mcp-knowledge cho phép query tới 1000 ký tự.
 
 ## make verify (trước khi sửa vllm), rc=2
   00-compose ok | 10-core ok (12 service publish cổng, tất cả 127.0.0.1) | 20-data ok (200/2000/300, CDC RUNNING, 8 Delta)
