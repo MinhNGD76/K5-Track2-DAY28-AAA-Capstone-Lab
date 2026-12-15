@@ -13,9 +13,11 @@ groups:
         expr: sum(increase(day28_agent_chats_total[1h]))
       - record: day28:chats:increase5m
         expr: sum(increase(day28_agent_chats_total[5m]))
+      # Tử số `or vector(0)`: khi MỌI lượt đều lỗi, series ok/approval_required không tồn tại;
+      # thiếu nó thì phép chia rỗng và alert không bao giờ bật (đúng lúc cần nhất).
       - record: day28:chat_availability:ratio1h
         expr: |
-          sum(increase(day28_agent_chats_total{outcome=~"ok|approval_required"}[1h]))
+          (sum(increase(day28_agent_chats_total{outcome=~"ok|approval_required"}[1h])) or vector(0))
           / sum(increase(day28_agent_chats_total[1h]))
       - record: day28:chat_latency_p95:5m
         expr: histogram_quantile(0.95, sum by (le) (rate(day28_agent_chat_seconds_bucket[5m])))
@@ -48,8 +50,14 @@ groups:
         annotations:
           summary: "Pipeline không còn chạy: bước bronze không có lần ok nào trong 15 phút"
 
+      # Vế 2 bắt series lỗi MỚI XUẤT HIỆN với giá trị >= 1 (increase() không thấy bước nhảy từ
+      # "chưa có" lên 1). Giao ước vẫn yêu cầu khởi tạo sẵn mọi outcome bằng 0 (CONVENTIONS mục 5).
       - alert: PipelineErrors
-        expr: sum by (step) (increase(day28_pipeline_steps_total{outcome="error"}[10m])) > 0
+        expr: |
+          (sum by (step) (increase(day28_pipeline_steps_total{outcome="error"}[10m])) > 0)
+          or
+          (sum by (step) (day28_pipeline_steps_total{outcome="error"}
+                          unless day28_pipeline_steps_total{outcome="error"} offset 10m) > 0)
         labels: {severity: ticket}
         annotations:
           summary: "Bước {{ $labels.step }} của pipeline lỗi trong 10 phút qua"

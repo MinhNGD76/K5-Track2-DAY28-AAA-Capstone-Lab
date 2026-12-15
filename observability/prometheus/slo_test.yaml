@@ -34,6 +34,21 @@ tests:
               summary: "Tỉ lệ chat thành công 1 giờ dưới 99%"
               description: "Availability 50% trên ít nhất 10 lượt chat."
 
+  - name: agent-hong-hoan-toan-thi-bao
+    # Mọi lượt đều lỗi (LiteLLM sập): không có series ok/approval_required. Availability 0% phải báo.
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="error"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ChatAvailabilityLow
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "Tỉ lệ chat thành công 1 giờ dưới 99%"
+              description: "Availability 0% trên ít nhất 10 lượt chat."
+
   - name: it-mau-khong-bao
     # 3 lượt chat/giờ, đều lỗi: chưa đủ 10 lượt nên không báo.
     interval: 1m
@@ -115,6 +130,30 @@ tests:
           - exp_labels: {severity: ticket, step: contract}
             exp_annotations:
               summary: "Bước contract của pipeline lỗi trong 10 phút qua"
+
+  - name: loi-dau-tien-series-moi-bat-dau-tu-1
+    # Series lỗi chưa từng có, xuất hiện lần đầu với giá trị 1 ở phút thứ 3 (service không khởi tạo sẵn 0).
+    interval: 1m
+    input_series:
+      - series: 'day28_pipeline_steps_total{step="gold",outcome="error"}'
+        values: '_ _ _ 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PipelineErrors
+        exp_alerts:
+          - exp_labels: {severity: ticket, step: gold}
+            exp_annotations:
+              summary: "Bước gold của pipeline lỗi trong 10 phút qua"
+      - {eval_time: 20m, alertname: PipelineErrors, exp_alerts: []}
+
+  - name: series-loi-co-san-khong-doi-thi-khong-bao
+    # Series lỗi đã có từ lâu và không tăng (lỗi cũ): không được báo lại.
+    interval: 1m
+    input_series:
+      - series: 'day28_pipeline_steps_total{step="gold",outcome="error"}'
+        values: '3x40'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: PipelineErrors, exp_alerts: []}
 
   - name: scrape-down-sau-1-phut
     interval: 30s

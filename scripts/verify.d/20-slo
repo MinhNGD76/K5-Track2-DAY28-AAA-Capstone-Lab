@@ -1,23 +1,64 @@
 #!/usr/bin/env bash
 # CP6: cú pháp cấu hình Prometheus + kiểm luật SLO bằng promtool (không cần dựng hệ),
-# rồi nếu Prometheus đang chạy: đếm target up và trạng thái luật.
-set -euo pipefail
+# rồi nếu Prometheus đang chạy: target và alert. Thoát mã khác 0 nếu có gì sai (docs/COMPOSE.md).
+#
+# Bỏ qua (chỉ in thông tin, không tính lỗi) những gì chưa thể đúng vì service CHƯA được dựng:
+#   - target của service chưa có container (chưa khai báo trong compose, hoặc chưa `make up` đầy đủ)
+#   - ScrapeDown của các target đó; PipelineStalled khi pipeline hoặc airflow-scheduler chưa chạy (máy lite)
+# Service đã có container (kể cả đã thoát) mà target down thì là lỗi thật.
+set -uo pipefail
 cd "$(dirname "$0")/../.."
 dir=observability/prometheus
 img=prom/prometheus:v3.5.0
-pt() { docker run --rm --entrypoint promtool -v "$PWD/$dir:/p:ro" -w /p "$img" "$@"; }
+prom=http://127.0.0.1:28106
+fail=0
 
-pt check config --syntax-only prometheus.yml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
-pt check rules slo.yaml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
-pt test rules slo_test.yaml | grep -E "SUCCESS|FAILED|rror" | sed "s/^ */  /"
+# Git Bash/Windows: tắt chuyển đổi đường dẫn của MSYS và dùng đường dẫn host dạng D:/... cho -v.
+host_dir="$(pwd -W 2>/dev/null || pwd)/$dir"
+pt() { MSYS_NO_PATHCONV=1 docker run --rm --entrypoint promtool -v "$host_dir:/p:ro" -w /p "$img" "$@" 2>&1; }
 
-if curl -fsS -m 3 http://127.0.0.1:28106/-/ready >/dev/null 2>&1; then
-  tg=$(curl -fsS http://127.0.0.1:28106/api/v1/targets)
-  up=$(jq '[.data.activeTargets[] | select(.health=="up")] | length' <<<"$tg")
-  total=$(jq '.data.activeTargets | length' <<<"$tg")
-  echo "  target up: $up/$total"
-  jq -r '.data.activeTargets[] | select(.health!="up") | "  DOWN \(.labels.job): \(.lastError)"' <<<"$tg" | cut -c1-140
-  curl -fsS http://127.0.0.1:28106/api/v1/rules | jq -r '.data.groups[].rules[] | select(.type=="alerting") | "  \(.name): \(.state)"'
-else
+for args in "check config --syntax-only prometheus.yml" "check rules slo.yaml" "test rules slo_test.yaml"; do
+  # shellcheck disable=SC2086
+  if out=$(pt $args); then
+    echo "  ok   promtool $args"
+  else
+    echo "  FAIL promtool $args"; echo "$out" | sed 's/^/       /'; fail=1   # giữ dòng exp:/got: để debug
+  fi
+done
+
+if ! curl -fsS -m 5 "$prom/-/ready" >/dev/null 2>&1; then
   echo "  (Prometheus chưa chạy, bỏ qua phần kiểm trực tiếp)"
+  exit $fail
 fi
+
+created=$(docker compose ps -a --services 2>/dev/null)
+running=$(docker compose ps --services --status running 2>/dev/null)
+has() { grep -qx "$1" <<<"$created"; }
+runs() { grep -qx "$1" <<<"$running"; }
+
+tg=$(curl -fsS -m 5 "$prom/api/v1/targets") || { echo "  FAIL không đọc được /api/v1/targets"; exit 1; }
+up=$(jq '[.data.activeTargets[] | select(.health=="up")] | length' <<<"$tg")
+total=$(jq '.data.activeTargets | length' <<<"$tg")
+echo "  target up: $up/$total"
+while IFS='|' read -r job err; do
+  [ -z "$job" ] && continue
+  if [ "$job" = prometheus ] || has "$job"; then
+    echo "  FAIL target $job down: ${err:0:120}"; fail=1
+  else
+    echo "  --   target $job: service chưa được dựng"
+  fi
+done < <(jq -r '.data.activeTargets[] | select(.health!="up") | [.labels.job, (.lastError | gsub("[|\n]"; " "))] | join("|")' <<<"$tg")
+
+al=$(curl -fsS -m 5 "$prom/api/v1/alerts") || { echo "  FAIL không đọc được /api/v1/alerts"; exit 1; }
+while IFS='|' read -r name job sev; do
+  [ -z "$name" ] && continue
+  if [ "$name" = ScrapeDown ] && [ "$job" != prometheus ] && ! has "$job"; then continue; fi
+  if [ "$name" = PipelineStalled ] && ! { runs pipeline && runs airflow-scheduler; }; then
+    echo "  --   PipelineStalled đang bật: pipeline/airflow-scheduler chưa chạy (máy lite?)"; continue
+  fi
+  if [ "$sev" = page ]; then echo "  FAIL alert $name đang bật${job:+ (job=$job)}"; fail=1
+  else echo "  --   alert $name đang bật (severity=$sev)"; fi
+done < <(jq -r '.data.alerts[] | select(.state=="firing") | [.labels.alertname, (.labels.job // ""), (.labels.severity // "")] | join("|")' <<<"$al")
+
+[ $fail -eq 0 ] && echo "  ok   không có target/alert bất thường với các service đã dựng"
+exit $fail

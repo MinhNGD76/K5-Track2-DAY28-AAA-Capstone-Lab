@@ -22,8 +22,9 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
     volumes:
-      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability/prometheus/slo.yaml:/etc/prometheus/slo.yaml:ro
+      # Mount cả thư mục, không mount từng file: git checkout/rebase thay file bằng inode mới,
+      # bind mount một file (nhất là Docker Desktop/WSL) giữ inode cũ và container không khởi động lại được.
+      - ./observability/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
     secrets: [qdrant_api_key]
     mem_limit: 512m
