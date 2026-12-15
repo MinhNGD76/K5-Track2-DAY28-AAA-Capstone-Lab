@@ -28,3 +28,30 @@ PostgreSQL có thêm đúng hai dòng. Bộ kiểm thử dùng mã của hai dò
 Trong bucket `lake`, mỗi lượt chạy có hai sự kiện OpenLineage cùng mã chạy, bắt đầu bằng `START` và kết thúc bằng `COMPLETE` hoặc `FAIL`. Bộ kiểm thử kiểm tra số dòng đầu ra của các bước thành công và đối chiếu `gold_version` từ `get_lineage` với `/publication` và `query_gold` ở từng tình huống.
 
 [Trích kết quả kiểm thử](../evidence/cp4-data-actions.txt) · [Hướng dẫn chạy lại](../pipeline/README.md)
+
+### Tài liệu và phân quyền tìm kiếm
+
+Khi hai dòng cùng mã được nạp trong một lần, Bronze từng nhận 49 dòng nhưng Silver chỉ giữ 48. Vì thế kiểm tra tính duy nhất ở Silver vẫn đạt. Pipeline hiện kiểm tra mã ngay trước khi ghi Bronze. Cả bản sao giống hệt và bản trùng mã có nội dung khác đều bị cách ly. Phiên bản Bronze và bản Silver đã duyệt giữ nguyên.
+
+Sau bản sửa, hai lượt `dag.test()` trên commit `28c12b0` đều hoàn tất bốn bước và có đủ cặp sự kiện OpenLineage. Lượt đầu ghi 48 vector vào Qdrant, lượt sau ghi 0 khi nguồn không đổi. Trong 15 phép kiểm tra, viewer không tìm thấy tài liệu dành cho analyst và analyst không tìm thấy tài liệu dành cho admin. Khi sửa một tài liệu và xóa một tài liệu, pipeline chỉ tính lại một vector và xóa một điểm. Khôi phục nguồn đưa bộ sưu tập từ 47 về 48 điểm. Bài thử gọi DAG trực tiếp nên chưa xác nhận lịch chạy tự động.
+
+[Bằng chứng Airflow và Qdrant sau bản sửa](../evidence/cp3-data-documents.txt)
+
+### Kiểm tra từ Agent qua LiteLLM
+
+Sau khi đồng bộ `main` tại `2fcf6f6`, bộ kiểm thử trực tiếp đạt 17/17 với MCP Data và 21/21 với MCP Actions. Trong dự án Docker riêng, client của Agent đạt 6/6 qua LiteLLM. Khi client gửi lại yêu cầu của analyst với cùng `idempotency_key` ở tầng MCP, MCP Actions trả về cùng mã yêu cầu. Phép thử này chưa kiểm tra việc gửi lại qua `/chat` ở một cuộc hội thoại khác. Qua `/tools/call`, viewer đọc được CRM nhưng nhận HTTP 403 khi đọc ERP. Analyst đọc được đúng một dòng `submitted` khớp mã yêu cầu vừa tạo.
+
+[Lượt kiểm tra Agent và MCP](../evidence/cp5-data-agent.txt) dùng hai cơ sở dữ liệu thử nghiệm riêng. Phiên bản Gold 5 thuộc bài thử pipeline trực tiếp. Bài thử qua LiteLLM dừng ở bước đọc lại từ ERP. Luồng duyệt qua `/chat`, trace Langfuse và ba lượt `make test` toàn hệ thống còn cần xác nhận trên máy tích hợp.
+
+### Đối chiếu mục B của rubric (22 điểm)
+
+| Tiêu chí | Cách kiểm tra | Bằng chứng |
+|---|---|---|
+| Dữ liệu xác định | So sánh từng byte khi lặp seed 42, đổi sang 43 và kiểm tra tham chiếu, hạn mức với ba seed khác | [Seed](../evidence/cp5-data-agent.txt) |
+| CDC thật | So khớp ID trên ba topic Kafka với PostgreSQL, kiểm tra connector và task Debezium | [CDC](../evidence/cp2-cdc.txt) |
+| Bronze, Silver, Gold | Đối chiếu số dòng với nguồn và tổng tiền theo khách giữa Silver, Gold và bảng phục vụ | [Phiên bản 0–5](../evidence/cp5-data-agent.txt) |
+| Chạy lại | Nạp lại snapshot, kiểm tra số sự kiện Bronze và trạng thái Silver, đối chiếu manifest sau publish | [Lakehouse](../evidence/cp3-lakehouse.txt) |
+| Xóa | Xóa khách thử nghiệm, xác nhận còn 200 khách trên 8 vùng và MCP không trả khách đã xóa | [MCP Data](../evidence/cp4-data-actions.txt) |
+| Contract và cách ly | Giữ Gold ở phiên bản 2 khi vượt trần, khôi phục ở phiên bản 3. Chặn mã tài liệu trùng trước Bronze | [Regression](../evidence/cp5-data-agent.txt) |
+| Lineage | Đối chiếu phiên bản công bố và sự kiện theo mã lượt chạy, kể cả khi contract thất bại | [Pipeline](../evidence/cp4-data-actions.txt) và [DAG](../evidence/cp3-data-documents.txt) |
+| Phân quyền Qdrant | Dùng cùng câu hỏi với hai vai trò khác nhau tại từng ranh giới quyền | [Qdrant](../evidence/cp3-data-documents.txt) |

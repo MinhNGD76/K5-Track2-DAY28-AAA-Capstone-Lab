@@ -1,0 +1,70 @@
+2026-12-15 | Data | 9a98308 (cùng cây mã nguồn với main 2fcf6f6, gồm #52–55)
+Trích đầu ra kiểm thử. Mỗi nhóm Docker dùng PostgreSQL riêng và volume mới.
+
+python -X utf8 -m unittest discover -s data -p test_seed.py -v
+test_references_and_limits_across_seeds (test_seed.SeedTest.test_references_and_limits_across_seeds) ... ok
+test_repeatable_bytes_and_seed_change (test_seed.SeedTest.test_repeatable_bytes_and_seed_change) ... ok
+test_seed_changes_business_data (test_seed.SeedTest.test_seed_changes_business_data) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.770s
+
+OK
+
+Đối chiếu bổ sung trên b8c8372. Tính SHA-256 trực tiếp trên các byte
+stdout của python data/seed.py --seed N và so với mã in ra stderr.
+Seed 42, lượt 1: 9e7605f0b42b88e18b3df7b75455ca2789b178b791b799f9ba7b5ea6167ce47a
+Seed 42, lượt 2: 9e7605f0b42b88e18b3df7b75455ca2789b178b791b799f9ba7b5ea6167ce47a
+Seed 43, lượt 1: 967b5c2db59c02888c4dfc14ad8f606ff8b3cc77156e853017e030645ad84e51
+
+python -X utf8 -u pipeline/tests/run.py --mcp
+PostgreSQL, Kafka, Debezium, MinIO, pipeline, MCP Data và MCP Actions.
+48 valid documents
+Connector and task RUNNING
+Published 0 serving rows 200 totals matched Silver
+Snapshot and replay: {'accounts': 200, 'orders': 2000, 'credit_requests': 300}
+# 17/17 PASS
+MCP snapshot OK: version=0, accounts=200, regions=8
+Published 1 serving rows 201 totals matched Silver
+MCP insert OK: version=1, accounts=201, regions=9
+Published 2 serving rows 201 totals matched Silver
+MCP update OK: version=2, accounts=201, regions=9
+Over-cap: 422, quarantine, publication and Gold unchanged
+MCP invalid OK: version=2, accounts=201, regions=9
+Published 3 serving rows 201 totals matched Silver
+MCP repair OK: version=3, accounts=201, regions=9
+Published 4 serving rows 200 totals matched Silver
+MCP delete OK: version=4, accounts=200, regions=8
+# 21/21 PASS
+Published 5 serving rows 200 totals matched Silver
+Actions: Silver requests 302 open_requests 0 -> 2
+MCP actions OK: version=5, accounts=200, regions=8
+Quarantine, lineage and metrics OK
+Documents OK: duplicate IDs rejected, Bronze and approval unchanged
+Exit code 0
+
+Agent → LiteLLM /mcp → MCP Data và MCP Actions
+Docker riêng, dùng lại DB của lượt Agent trước (4b2ce3a), dựng lại cả
+hai MCP trên 2fcf6f6. Mỗi lần chạy tạo một mã MCPTEST mới. Kiểm thử
+ghi một yêu cầu thật trong DB thử nghiệm. Không chạy chat hay Langfuse.
+
+docker compose run --rm --no-deps -T agent-api python mcp_real_test.py
+[ĐẠT] chưa duyệt -> chưa có dòng nào (agent chỉ gọi mcp-actions sau khi duyệt)
+[ĐẠT] viewer qua gateway -> mcp-actions Forbidden
+[ĐẠT] sau lời gọi của viewer: 0 dòng
+[ĐẠT] analyst (đã duyệt) tạo -> đúng 1 dòng, id ERP = request_id, đúng khách, số tiền, submitted
+[ĐẠT] gửi lại cùng khóa -> cùng mã, idempotent_replay, vẫn 1 dòng R-756540690277
+[ĐẠT] mcp-data từ chối limit=500 (giới hạn 1..100) Error executing tool read_erp: limit phải là số nguyên từ 1 đến 100
+ĐẠT: 0 case rớt
+Exit code 0
+
+Đối chiếu qua HTTP trên agent-api đang chạy trong cùng dự án Docker.
+Dùng hàm login và call của smoke_test.py. Lấy request_id của lượt vừa
+chạy và gọi POST /tools/call với ba trường hợp sau.
+- viewer, read_crm, limit=1. Lấy account_id từ dòng đầu tiên.
+- viewer và analyst, read_erp, kind=credit_requests, limit=100, cùng
+  account_id. Lọc theo request_id và lý do chứa MCPTEST-.
+PASS viewer read_crm 200
+PASS viewer read_erp 403
+PASS analyst read_erp 200, one submitted request matching MCPTEST
+Exit code 0
