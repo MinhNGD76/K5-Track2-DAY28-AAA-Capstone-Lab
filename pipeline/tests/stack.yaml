@@ -15,6 +15,7 @@ services:
     environment:
       MINIO_ROOT_USER: day28admin
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD}
       PIPELINE_TOKEN: ${PIPELINE_TOKEN}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28116/health')"]

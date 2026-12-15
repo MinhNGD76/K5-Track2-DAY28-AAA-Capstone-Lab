@@ -19,9 +19,29 @@ class Lake:
                             AWS_ACCESS_KEY_ID=user, AWS_SECRET_ACCESS_KEY=password,
                             AWS_REGION="us-east-1", AWS_S3_ALLOW_UNSAFE_RENAME="true")
 
+    def delta(self, path, version=None):
+        return DeltaTable("s3://lake/" + path, version=version, storage_options=self.options)
+
+    def get(self, path):
+        try:
+            return json.load(self.s3.get_object(Bucket="lake", Key=path)["Body"])
+        except self.s3.exceptions.NoSuchKey:
+            return None
+
+    def events(self, limit):
+        pages = self.s3.get_paginator("list_objects_v2").paginate(Bucket="lake", Prefix="lineage/")
+        files = [o for page in pages for o in page.get("Contents", []) if o["Key"].endswith(".json")]
+        files.sort(key=lambda o: o["LastModified"], reverse=True)
+        # Object storage timestamps can tie within one second.
+        if len(files) > limit:
+            cutoff = files[limit - 1]["LastModified"]
+            files = [o for o in files if o["LastModified"] >= cutoff]
+        events = [self.get(o["Key"]) for o in files]
+        return sorted(events, key=lambda e: e["eventTime"], reverse=True)[:limit]
+
     def read(self, path, columns=None):
         try:
-            delta = DeltaTable("s3://lake/" + path, storage_options=self.options)
+            delta = self.delta(path)
         except TableNotFoundError:
             return None
         return delta.to_pyarrow_table(columns=columns)
@@ -34,16 +54,19 @@ class Lake:
                            ContentType="application/json")
 
     def skipped_offsets(self):
-        try:
-            return json.load(self.s3.get_object(Bucket="lake", Key="checkpoints/skipped.json")["Body"])
-        except self.s3.exceptions.NoSuchKey:
-            return {}
+        return self.get("checkpoints/skipped.json") or {}
 
     def lineage(self, step, run, airflow_id, state, counts):
         now = datetime.now(timezone.utc)
         namespace = "s3://lake"
-        inputs = ([("kafka://kafka:9092", t) for t in TOPICS] if step == "bronze"
-                  else [(namespace, "bronze/cdc")])
+        silver = [(namespace, "silver/" + t.split(".")[-1]) for t in TOPICS]
+        inputs = {
+            "bronze": [("kafka://kafka:9092", t) for t in TOPICS],
+            "silver": [(namespace, "bronze/cdc")],
+            "contract": silver,
+            "gold": silver,
+            "publish": [(namespace, "gold/account_facts"), (namespace, "gold/region_summary")],
+        }[step]
         event = {
             "eventType": state, "eventTime": now.isoformat(),
             "producer": "urn:vin-day28:pipeline",
@@ -53,7 +76,7 @@ class Lake:
                 "_producer": "urn:vin-day28:pipeline", "_schemaURL": "urn:vin-day28:airflow:v1",
                 "airflow_run_id": airflow_id}}},
             "inputs": [{"namespace": ns, "name": name} for ns, name in inputs],
-            "outputs": [{"namespace": namespace, "name": name, "outputFacets": {
+            "outputs": [{"namespace": "postgresql://postgres/capstone" if name.startswith("serving.") else namespace, "name": name, "outputFacets": {
                 "outputStatistics": {
                     "_producer": "urn:vin-day28:pipeline",
                     "_schemaURL": "https://openlineage.io/spec/facets/1-0-2/OutputStatisticsOutputDatasetFacet.json",

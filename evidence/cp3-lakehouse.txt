@@ -1,0 +1,19 @@
+2026-12-15 | #12, #13 | Isolated PostgreSQL, Kafka, Debezium, MinIO and FastAPI pipeline
+Command: python pipeline/tests/run.py
+Selected output (Docker lifecycle omitted):
+
+Connector and task RUNNING
+Published 0 serving rows 200 totals matched Silver
+Snapshot and replay: {'accounts': 200, 'orders': 2000, 'credit_requests': 300}
+Published 1 serving rows 201 totals matched Silver
+insert OK
+Published 2 serving rows 201 totals matched Silver
+update OK
+Over-cap: 422, quarantine, publication and Gold unchanged
+Published 3 serving rows 201 totals matched Silver
+repair OK
+Published 4 serving rows 200 totals matched Silver
+delete OK
+Quarantine, lineage and metrics OK
+
+Exit code 0

@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import boto3
+import psycopg
 from confluent_kafka import Producer
 from deltalake import DeltaTable
 
@@ -54,6 +55,52 @@ def ingest(count):
     step("silver")
 
 
+def get(path, status=200):
+    req = Request(url + path, headers={"Authorization": "Bearer " + token})
+    try:
+        with urlopen(req, timeout=40) as res:
+            assert res.status == status
+            return json.load(res)
+    except HTTPError as exc:
+        assert exc.code == status, (exc.code, exc.read())
+
+
+def publish(account=None, credit=None):
+    before = get("/publication") if account else None
+    assert step("contract")["checks"] >= 15
+    step("gold")
+    if before:
+        assert get("/publication") == before
+    step("publish")
+    manifest = get("/publication")
+    version = manifest["gold_version"]
+    if before:
+        assert version > before["gold_version"]
+    else:
+        assert step("gold")["changed"] is False
+        assert step("publish")["changed"] is False
+        assert get("/publication") == manifest
+    if account and phase != "delete":
+        row = get("/facts/" + account)
+        assert row["credit_vnd"] == int(credit) and row["gold_version"] == version
+    elif account:
+        get("/facts/" + account, 404)
+    totals = {}
+    for order in table("silver/orders").to_pylist():
+        if order["status"] in ("confirmed", "paid"):
+            key = order["account_id"]
+            totals[key] = totals.get(key, 0) + order["amount_vnd"]
+    with psycopg.connect(host="postgres", dbname="capstone", user="ingest",
+                         password=os.environ["INGEST_DB_PASSWORD"]) as conn:
+        serving = conn.execute("SELECT account_id,confirmed_total_vnd,gold_version FROM serving.account_features").fetchall()
+    assert len(serving) == len(table("silver/accounts"))
+    assert all(v == version and amount == totals.get(key, 0) for key, amount, v in serving)
+    assert sum(r["confirmed_total_vnd"] for r in get("/gold/region_summary")["rows"]) == sum(totals.values())
+    assert get("/tables")["gold/account_facts"]["version"] == version
+    assert len(get("/lineage/events?limit=2")) == 2
+    print("Published", version, "serving rows", len(serving), "totals matched Silver")
+
+
 phase = sys.argv[1]
 if phase == "init":
     s3.create_bucket(Bucket="lake")
@@ -73,15 +120,31 @@ elif phase == "snapshot":
     for name, n in counts.items():
         assert len(table("silver/" + name)) == n
     assert not step("silver")["changed"]
+    publish()
     print("Snapshot and replay:", counts)
-elif phase in ("insert", "update", "delete"):
+elif phase in ("insert", "update", "repair", "delete"):
     ingest(1)
     rows = [r for r in table("silver/accounts").to_pylist() if r["id"] == sys.argv[2]]
     if phase == "delete":
         assert not rows
     else:
         assert len(rows) == 1 and rows[0]["credit_vnd"] == int(sys.argv[3])
+    publish(sys.argv[2], sys.argv[3])
     print(phase, "OK")
+elif phase == "invalid":
+    before = get("/publication")
+    facts = get("/facts/" + sys.argv[2])
+    ingest(1)
+    step("contract", status=422)
+    step("gold", status=422)
+    step("publish", status=422)
+    assert get("/publication") == before and facts == get("/facts/" + sys.argv[2])
+    assert get("/tables")["gold/account_facts"]["version"] == before["gold_version"]
+    assert objects("quarantine/contract/") and objects("contracts/")
+    obj = objects("quarantine/contract/")[0]
+    rejected = json.load(s3.get_object(Bucket="lake", Key=obj["Key"])["Body"])
+    assert rejected["rows"]["segment_cap"][0]["id"] == sys.argv[2]
+    print("Over-cap: 422, quarantine, publication and Gold unchanged")
 elif phase == "quarantine":
     producer = Producer({"bootstrap.servers": "kafka:9092"})
     for value in [b"bad json", b'{"op":"c","after":null}', b'[]']:
@@ -90,7 +153,7 @@ elif phase == "quarantine":
     n = len(table("bronze/cdc"))
     assert step("bronze")["quarantined"] == 3
     assert step("bronze")["quarantined"] == 0
-    assert len(table("bronze/cdc")) == n and len(objects("quarantine/")) == 3
+    assert len(table("bronze/cdc")) == n and len(objects("quarantine/cdc/")) == 3
     events = [json.load(s3.get_object(Bucket="lake", Key=o["Key"])["Body"])
               for o in objects("lineage/")]
     assert {e["eventType"] for e in events} == {"START", "COMPLETE", "FAIL"}
@@ -104,4 +167,5 @@ elif phase == "quarantine":
     assert "day28_pipeline_cdc_delay_seconds" in metrics
     assert 'day28_pipeline_steps_total{outcome="ok",step="bronze"}' in metrics
     assert 'day28_pipeline_steps_total{outcome="error",step="silver"}' in metrics
+    assert "day28_pipeline_gold_version " in metrics and "day28_pipeline_published_seconds " in metrics
     print("Quarantine, lineage and metrics OK")

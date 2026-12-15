@@ -1,0 +1,13 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: day28-documents
+quality:
+  documents_present: SELECT CAST(count(*) = 0 AS INT) FROM documents
+  documents_unique: SELECT count(*) - count(DISTINCT id) FROM documents
+  documents_required: >
+    SELECT count(*) FROM documents WHERE nullif(trim(id),'') IS NULL OR nullif(trim(title),'') IS NULL
+    OR nullif(trim(content),'') IS NULL
+  documents_category: >
+    SELECT count(*) FROM documents WHERE category IS NULL
+    OR category NOT IN ('credit','order','data','ops','privacy','agent','vendor')
+  documents_role: SELECT count(*) FROM documents WHERE min_role IS NULL OR min_role NOT IN ('viewer','analyst','admin')

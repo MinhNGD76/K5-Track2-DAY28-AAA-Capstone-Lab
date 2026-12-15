@@ -38,6 +38,8 @@ def run():
         for phase, query in [
             ("insert", f"INSERT INTO crm.accounts VALUES ('{account}','Test','Test','sme','active',1000000,now())"),
             ("update", f"UPDATE crm.accounts SET credit_vnd = credit_vnd * 2 WHERE id = '{account}'"),
+            ("invalid", f"UPDATE crm.accounts SET credit_vnd = 401000000 WHERE id = '{account}'"),
+            ("repair", f"UPDATE crm.accounts SET credit_vnd = 3000000 WHERE id = '{account}'"),
             ("delete", f"DELETE FROM crm.accounts WHERE id = '{account}'"),
         ]:
             check(phase, account, cdc.sql(query + " RETURNING credit_vnd"))
