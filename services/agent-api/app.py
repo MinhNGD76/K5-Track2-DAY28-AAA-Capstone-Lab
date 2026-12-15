@@ -210,8 +210,8 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
             available = await mcp_tools(claims)
         except Exception as e:
             raise HTTPException(503, f"không lấy được công cụ dữ liệu: {type(e).__name__}")
-        said = {"text": ""}  # tin nhắn người dùng của thread, điền sau khi đọc checkpoint
-        tools, denied = build_tools(claims, available, call, deny, lambda: said["text"])
+        said: list[str] = []  # tin nhắn người dùng của thread theo thứ tự, điền sau khi đọc checkpoint
+        tools, denied = build_tools(claims, available, call, deny, lambda: said)
         agent = build_agent(claims, tools, app.state.saver)
         cfg = {"configurable": {"thread_id": key}, "recursion_limit": 25, "run_name": "agent-chat", **tracing(claims, key)}
         snap = await agent.aget_state(cfg)
@@ -223,7 +223,7 @@ async def run_turn(claims: dict, thread_id: str, agent_input, resuming: bool = F
         human = [text_of(m) for m in snap.values.get("messages", []) if getattr(m, "type", "") == "human"]
         if not resuming:
             human += [m["content"] for m in agent_input["messages"]]
-        said["text"] = "\n".join(human)
+        said[:] = human
         try:
             result = await agent.ainvoke(agent_input, cfg)
             pending = (await agent.aget_state(cfg)).interrupts

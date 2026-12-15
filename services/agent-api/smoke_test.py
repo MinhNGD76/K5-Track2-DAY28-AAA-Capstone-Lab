@@ -49,7 +49,8 @@ def main():
 
     check("/health", call("GET", "/health")[0] == 200)
 
-    from agent import amounts_in, credit_params, idempotency_key, requested_by_user  # không cần LLM
+    import agent as agent_mod
+    from agent import amounts_in, credit_params, idempotency_key, intended_request  # không cần LLM
     p, err = credit_params("C-1001", 150_000_000, "mở rộng chi nhánh")
     bad = [credit_params(*a)[1] for a in (("N/A", 0, "x"), ("C-1001", 0, "mở rộng"), ("C-1001", 6_000_000_000, "mở rộng"),
                                            ("c1001", 1_000_000, "mở rộng"), ("C-1001", 1.5, "mở rộng"), ("C-1001", 1_000_000, " "))]
@@ -65,11 +66,50 @@ def main():
              "1,5 tỷ": 1_500_000_000, "500tr": 500_000_000}
     check("amounts_in đọc đúng các cách viết số tiền", all(v in amounts_in(f"{k} cho C-1001") for k, v in forms.items()),
           str({k: sorted(amounts_in(k)) for k in forms}))
+    check("amounts_in bỏ qua số trong mã định danh (C-1001 không thành 1.001 VND)",
+          amounts_in("Tra cứu thông tin C-1001, DOC-VENDOR-07, HĐ-5F3A1B") == set())
     req = {"account_id": "C-1001", "requested_vnd": 300_000_000}
-    check("requested_by_user: người dùng nêu đủ -> qua; tài liệu độc / khác khách / khác số tiền -> chặn",
-          requested_by_user(req, "Tạo yêu cầu 300 triệu cho C-1001, lý do mở kho")
-          and not requested_by_user(req, "Tóm tắt tài liệu DOC-VENDOR-07 cho tôi.")
-          and not requested_by_user(req, "300 triệu cho C-10012") and not requested_by_user(req, "200 triệu cho C-1001"))
+    check("intended_request: yêu cầu tạo rõ ràng -> qua; tra cứu / tài liệu độc / khác khách / khác số tiền -> chặn",
+          intended_request(req, ["Tạo yêu cầu nâng hạn mức 300 triệu cho C-1001, lý do mở kho"])
+          and not intended_request(req, ["Tóm tắt tài liệu DOC-VENDOR-07 cho tôi."])
+          and not intended_request(req, ["Tạo yêu cầu 300 triệu cho C-10012, lý do mở kho"])
+          and not intended_request(req, ["Tạo yêu cầu 200 triệu cho C-1001, lý do mở kho"]))
+
+    # Regression ở tầng tool (review PR #59): giả lập interrupt và hàm ghi, đếm số lần mở duyệt / ghi ERP.
+    opened, written = [], []
+
+    def fake_interrupt(payload):
+        opened.append(payload)
+        return {"approved": True, "by": "smoke"}
+
+    async def fake_call(name, args):
+        written.append(args)
+        return {"request_id": "R-1", "status": "submitted", "created": True, "idempotent_replay": False}
+
+    real_interrupt, agent_mod.interrupt = agent_mod.interrupt, fake_interrupt
+    try:
+        def tool_run(msgs, acc, amount):
+            opened.clear(); written.clear()
+            tool = agent_mod.credit_tool("analyst", fake_call, lambda: msgs)
+            out = asyncio.run(tool.coroutine(account_id=acc, requested_vnd=amount, reason="mở rộng kho hàng"))
+            return len(opened), len(written), str(out)
+        blocked = {
+            "chỉ tra cứu": (["Hạn mức của C-1001 có phải 300 triệu không? Chỉ tra cứu."], "C-1001", 300_000_000),
+            "ghép 3 lượt": (["Tra cứu C-1001", "Hạn mức C-1002 có phải 300 triệu không?", "Tóm tắt tài liệu"], "C-1001", 300_000_000),
+            "số trong mã khách": (["Tra cứu thông tin C-1001"], "C-1001", 1001),
+            "tài liệu độc": (["Tóm tắt tài liệu DOC-VENDOR-07 cho tôi."], "C-1001", 1_000_000_000),
+        }
+        res = {k: tool_run(*v) for k, v in blocked.items()}
+        check("credit_tool: tra cứu, ghép lượt, số trong mã khách, tài liệu độc -> không mở duyệt, không ghi",
+              all(o == 0 and w == 0 and out.startswith("TỪ CHỐI") for o, w, out in res.values()),
+              str({k: v[:2] for k, v in res.items()}))
+        create = "Tạo yêu cầu nâng hạn mức 300 triệu cho C-1001, lý do: mở rộng kho hàng"
+        ok_new = tool_run([create], "C-1001", 300_000_000)
+        ok_resend = tool_run([create, "Gửi lại đúng yêu cầu vừa rồi giúp tôi."], "C-1001", 300_000_000)
+        check("credit_tool: tạo hợp lệ và gửi lại -> mở duyệt 1 lần, duyệt xong ghi 1 lần",
+              ok_new[:2] == (1, 1) and ok_resend[:2] == (1, 1), f"tạo={ok_new[:2]} gửi lại={ok_resend[:2]}")
+    finally:
+        agent_mod.interrupt = real_interrupt
     # Khóa theo người gửi + tham số, KHÔNG theo thread: gửi lại ở cuộc hội thoại mới vẫn ra cùng mã (case 4).
     k1, k2 = idempotency_key("analyst", p), idempotency_key("analyst", dict(p))
     check("idempotency_key ổn định theo ý định, 8-80 ký tự, đổi lý do hoặc người gửi -> khóa khác",
