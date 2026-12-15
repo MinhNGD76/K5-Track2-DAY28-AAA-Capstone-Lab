@@ -33,6 +33,11 @@ def amounts_in(text: str):
         unit = (m.group(2) or "").lower()
         mult = _UNITS.get(unit, 1)
         out.append((int(round(val * mult)), bool(unit) and dec))
+        # "1.234 tỷ" / "1,234 tỷ": một dấu, đúng 3 chữ số sau, có đơn vị -> mơ hồ giữa nghìn (VN: 1234 tỷ) và
+        # thập phân (1,234 tỷ). Ghi cả hai cách đọc; hai giá trị cách nhau 1000 lần nên không gây khớp nhầm.
+        tok = m.group(1).strip()
+        if unit and not dec and re.fullmatch(r"\d{1,3}[.,]\d{3}", tok):
+            out.append((int(round(float(tok.replace(",", ".")) * mult)), True))
     return out
 
 

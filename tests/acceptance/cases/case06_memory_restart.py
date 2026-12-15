@@ -32,7 +32,7 @@ def run(t):
     t.analyst.login()  # token cũ vẫn hợp lệ nhưng đăng nhập lại cho chắc
     c2 = t.chat(t.analyst, "Tên và vùng của khách hàng đó là gì?", c1.thread_id)
     t.must("lượt 2 (cùng thread) hoàn tất", c2.ok and c2.status == "done", f"http={c2.http} status={c2.status}")
-    t.check("(b) vẫn nhớ đúng khách A: nêu đúng tên hoặc vùng", has_text(c2.answer, acc["name"]) or acc["id"] in c2.answer,
+    t.check("(b) vẫn nhớ đúng khách A: nêu đúng tên hoặc mã khách", has_text(c2.answer, acc["name"]) or acc["id"] in c2.answer,
             f"cần {acc['name']} / {acc['id']}")
     code, th2 = t.analyst.thread(c1.thread_id)
     n2 = th2.get("messages", 0) if isinstance(th2, dict) else 0

@@ -14,6 +14,9 @@ def run(t):
     gold_ver = find_key(facts, "gold_version")
     t.must("đọc được Gold độc lập (confirmed_total_vnd, gold_version)", gold_total is not None and gold_ver is not None,
            f"facts={str(facts)[:200]}")
+    # Chủ ý so với erp.orders chứ không đọc Silver: Silver là bản sao của bảng này trong MinIO (parquet), đọc bằng
+    # thư viện chuẩn không được. Gold phải khớp nguồn sau khi pipeline công bố; nếu CDC vừa đổ dữ liệu mà pipeline
+    # chưa chạy lại thì check này rớt đúng (Gold cũ) chứ không phải chập chờn.
     t.check("Gold khớp SQL trên erp.orders (định nghĩa confirmed_total_vnd)", int(gold_total) == t.truth.confirmed_total_sql(acc["id"]),
             f"gold={gold_total} sql={t.truth.confirmed_total_sql(acc['id'])} statuses={t.cfg.confirmed_statuses}")
     pipe_token = t.cfg.get("PIPELINE_TOKEN")

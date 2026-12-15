@@ -11,9 +11,9 @@ def check_langfuse(ctx, sessions, since) -> Result:
     res = Result(0, "langfuse_traces", False)
     pk, sk = ctx.cfg.get("LANGFUSE_INIT_PROJECT_PUBLIC_KEY"), ctx.cfg.get("LANGFUSE_INIT_PROJECT_SECRET_KEY")
     code, _ = request("GET", f"{ctx.cfg.langfuse_url}/api/public/health", timeout=5)
-    if ctx.no_langfuse or code != 200 or not (pk and sk):
+    if code != 200 or not (pk and sk):
         res.status = "SKIP"
-        res.note = "Langfuse không chạy (máy lite?)" if code != 200 else "bỏ qua theo --no-langfuse / thiếu khóa"
+        res.note = "Langfuse không chạy (máy lite? dùng --no-langfuse)" if code != 200 else "thiếu LANGFUSE_INIT_PROJECT_*_KEY trong .env"
         return res
     sids = sorted({f"{sub}:{tid}" for sub, tid in sessions})
     if not sids:

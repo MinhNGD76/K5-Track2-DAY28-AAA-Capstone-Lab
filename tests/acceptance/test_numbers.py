@@ -21,6 +21,15 @@ class NumbersTest(unittest.TestCase):
         self.assertTrue(mentions("tổng là 5.000.500", 5_000_500))
         self.assertTrue(mentions("khách C-1042 có 12 đơn", 12))
 
+    def test_ambiguous_unit(self):
+        # Một dấu + 3 chữ số + đơn vị: chấp nhận cả cách đọc nghìn (VN) lẫn thập phân (kiểu Anh).
+        for text in ("1.234 tỷ", "1,234 tỷ"):
+            self.assertTrue(mentions(text, 1_234_000_000_000), text)
+            self.assertTrue(mentions(text, 1_234_000_000), text)
+            self.assertFalse(mentions(text, 1_300_000_000), text)
+        self.assertFalse(mentions("1.234.567 tỷ", 1_234_567_000), "nhiều nhóm 3 chữ số luôn là dấu nghìn")
+        self.assertEqual({v for v, _ in amounts_in("1,234")}, {1234}, "không có đơn vị: dấu nghìn")
+
     def test_text_match(self):
         self.assertTrue(has_text("Công ty TNHH Đại Việt, vùng Đà Nẵng", "cong ty tnhh dai viet"))
         self.assertFalse(has_text("Đà Nẵng", "Hà Nội"))

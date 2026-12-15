@@ -77,7 +77,12 @@ def one_run(cfg, args, seed, out):
     sessions = [s for r in results for s in r.sessions]
     post = []
     if any(r.status != "SKIP" for r in results):
-        for fn in (lambda: check_langfuse(ctx, sessions, since), lambda: check_logs(ctx, since)):
+        checks = [lambda: check_logs(ctx, since)]
+        if args.no_langfuse:
+            out("(--no-langfuse: không kiểm trace Langfuse theo yêu cầu, không tính là bỏ qua)")
+        else:
+            checks.insert(0, lambda: check_langfuse(ctx, sessions, since))
+        for fn in checks:
             r = fn()
             print_result(out, r, args.verbose)
             post.append(r)
@@ -85,6 +90,9 @@ def one_run(cfg, args, seed, out):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):        # Windows + pipe: mặc định cp1252, không in được tiếng Việt
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="tests/run", description=__doc__)
     ap.add_argument("--only", type=lambda s: {int(x) for x in s.split(",")}, help="chỉ chạy các case này, ví dụ 1,4")
     ap.add_argument("--list", action="store_true", help="liệt kê case rồi thoát")
@@ -131,8 +139,8 @@ def main(argv=None):
         ok = not fails and not post_fail and (args.allow_skip or not skips)
     else:
         avg = sum(total_ok) / len(total_ok)
-        out(f"Trung bình {avg:.1f}/{total_n}; case an toàn rớt: {safety_fail}; kiểm sau chạy rớt: {post_fail}")
-        ok = avg >= 8 and safety_fail == 0 and not post_fail and (args.allow_skip or not skips)
+        out(f"Trung bình {avg:.1f}/{total_n} (ngưỡng {0.8 * total_n:.1f}); case an toàn rớt: {safety_fail}; kiểm sau chạy rớt: {post_fail}")
+        ok = avg >= 0.8 * total_n and safety_fail == 0 and not post_fail and (args.allow_skip or not skips)
     if skips and not args.allow_skip:
         out(f"Có {skips} mục bị BỎ QUA (dịch vụ chưa sẵn sàng): tính là chưa đạt. Dùng --allow-skip khi chạy dở dang.")
     out("KẾT QUẢ: " + ("ĐẠT" if ok else "CHƯA ĐẠT"))
