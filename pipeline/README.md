@@ -2,6 +2,12 @@
 
 Từ thư mục gốc, chạy `python pipeline/tests/run.py` với Docker Compose hỗ trợ `--wait` và `!reset`. Test dùng các file Compose gốc, Core và Data trong project riêng với mật khẩu ngẫu nhiên. `tests/ports.yaml` bỏ cổng host của MinIO và pipeline, còn Kafka Connect dùng cổng ngẫu nhiên. Cuối test, script dọn container và volume của project đó.
 
+## Kiểm tra tích hợp MCP Data (#16)
+
+Chạy `python pipeline/tests/run.py --mcp` từ gốc repo. Lệnh này thêm service `mcp-data` vào project thử nghiệm, dùng JWT tạm và gọi trực tiếp MCP qua HTTP trong container. Không cần `.llm.env`, LiteLLM hay Agent. Cổng MCP trên máy chủ được bỏ trong `tests/mcp.yaml`.
+
+Sau lần publish đầu, bộ test chạy `selftest.py` của Gateway cho 5 công cụ và quyền truy cập. Mỗi lần thêm, sửa, kiểm tra dữ liệu vượt trần, phục hồi hoặc xóa khách, test đối chiếu `query_gold` với API pipeline cho từng khách thử nghiệm, danh sách khách và tổng hợp vùng. Phiên bản từ `get_lineage` phải khớp `/publication`. Khi dữ liệu vượt trần, CRM đã thay đổi nhưng Gold phải giữ dữ liệu hợp lệ trước đó.
+
 ## Ghép với #3, #5 và #9
 
 - Build context `./pipeline`, profile `data`, mạng `core-net` và `agents-net`, giới hạn RAM 2 GiB, bind `127.0.0.1:28116:28116`.
