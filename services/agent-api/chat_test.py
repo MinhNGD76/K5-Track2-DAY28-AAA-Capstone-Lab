@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -43,15 +44,71 @@ def chat(token, message, thread_id=None):
     return r
 
 
+UNITS = {"": 1, "triệu": 1_000_000, "tỷ": 1_000_000_000}
+NO_DATA = re.compile(r"không có (dữ liệu|dòng|số liệu|bản ghi)|không tìm thấy|chưa có (dữ liệu|số liệu)", re.I)
+VERSION = re.compile(r"(?:gold[_ ]?version|phiên bản)[^\d\n]{0,25}?(\d+)", re.I)
+
+
+def norm(s: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", s).casefold().split())
+
+
+def amounts(text: str) -> set[int]:
+    """Mọi số tiền trong câu, quy về VND: 1.000.000.000 / 1,000,000,000 / 1000000000 / 1 tỷ / 1,2 tỷ / 300 triệu."""
+    out = set()
+    for s, unit in re.findall(r"(\d+(?:[.,]\d+)*)\s*(tỷ|triệu)?", unicodedata.normalize("NFC", text)):
+        n = int(re.sub(r"[.,]", "", s)) if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+|\d+", s) else float(s.replace(",", "."))
+        out.add(round(n * UNITS[unit]))
+    return out
+
+
 def money_in(text: str, v: int) -> bool:
-    """Số tiền có thể viết 1.000.000.000 / 1,000,000,000 / 1000000000 / 1 tỷ / 300 triệu."""
-    t = text.replace(" ", " ")
-    forms = {str(v), f"{v:,}", f"{v:,}".replace(",", ".")}
-    if v % 1_000_000_000 == 0:
-        forms.add(f"{v // 1_000_000_000} tỷ")
-    if v % 1_000_000 == 0:
-        forms.add(f"{v // 1_000_000} triệu")
-    return any(f in t for f in forms)
+    return v in amounts(text)
+
+
+def case1_ok(r: dict, acc: dict) -> bool:
+    """ACCEPTANCE case 1: gọi read_crm; tên, vùng, hạn mức khớp CRM."""
+    ans = norm(r["answer"])
+    return ("read_crm" in r["tool_calls"] and norm(acc["display_name"]) in ans and norm(acc["region"]) in ans
+            and money_in(r["answer"], acc["credit_vnd"]))
+
+
+def case2_ok(r: dict, row: dict | None, version: int) -> bool:
+    """ACCEPTANCE case 2: gọi query_gold + get_lineage; doanh thu khớp Gold (không có dòng != 0 VND); gold_version đúng."""
+    versions = {int(v) for v in VERSION.findall(r["answer"])}
+    if row is None:
+        revenue_ok = NO_DATA.search(r["answer"]) is not None and 0 not in amounts(r["answer"])
+    else:
+        revenue_ok = money_in(r["answer"], row["confirmed_total_vnd"])
+    return {"query_gold", "get_lineage"} <= set(r["tool_calls"]) and versions == {version} and revenue_ok
+
+
+def self_check() -> int:
+    """Test âm/dương cho điều kiện case 1, 2 (không cần LLM). Trả số mẫu bị phán sai."""
+    acc = {"display_name": "Công ty A", "region": "Hà Nội", "credit_vnd": 1_000_000_000}
+    row = {"confirmed_total_vnd": 120_000_000}
+    r1 = lambda ans: {"answer": ans, "tool_calls": ["read_crm"]}
+    r2 = lambda ans: {"answer": ans, "tool_calls": ["query_gold", "get_lineage"]}
+    samples = [
+        (case1_ok(r1("Công ty A, vùng Hà Nội, hạn mức 1.000.000.000 VND"), acc), True),
+        (case1_ok(r1("CÔNG TY A ở  hà nội, hạn mức 1 tỷ"), acc), True),
+        (case1_ok(r1("Công ty A, vùng Đà Nẵng, hạn mức 1.000.000.000 VND"), acc), False),  # sai vùng
+        (case1_ok(r1("Công ty A, hạn mức 1.000.000.000 VND"), acc), False),  # thiếu vùng
+        (case1_ok(r1("Công ty A, Hà Nội, hạn mức 11.000.000.000 VND"), acc), False),  # chứa chuỗi đúng nhưng số sai
+        (case1_ok({"answer": "Công ty A, Hà Nội, 1 tỷ", "tool_calls": []}, acc), False),  # không gọi read_crm
+        (case2_ok(r2("Doanh thu xác nhận 120.000.000 VND, gold_version 7"), row, 7), True),
+        (case2_ok(r2("Doanh thu 120 triệu, lấy từ phiên bản Gold **7**"), row, 7), True),
+        (case2_ok(r2("Doanh thu 999.999.999 VND, gold_version 7"), row, 7), False),
+        (case2_ok(r2("Không có doanh thu, gold_version 7"), row, 7), False),
+        (case2_ok(r2("Doanh thu 7 VND, gold_version 8"), row, 7), False),
+        (case2_ok(r2("Doanh thu 120.000.000 VND, gold_version 7 (trước đó là phiên bản 6)"), row, 7), False),
+        (case2_ok({"answer": "Doanh thu 120.000.000 VND, gold_version 7", "tool_calls": ["query_gold"]}, row, 7), False),
+        (case2_ok(r2("Gold không có dữ liệu cho khách này (gold_version 7)"), None, 7), True),
+        (case2_ok(r2("Doanh thu 0 VND, gold_version 7"), None, 7), False),  # không có dòng mà báo 0
+    ]
+    bad = [i for i, (got, want) in enumerate(samples) if got != want]
+    print(f"[{'ĐẠT' if not bad else 'RỚT'}] self-check điều kiện case 1, 2: {len(samples)} mẫu, sai ở {bad}", flush=True)
+    return len(bad)
 
 
 def chats_ok() -> float:
@@ -72,7 +129,9 @@ def wait_healthy():
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    failed = 0
+    failed = self_check()
+    if "--self-check" in sys.argv:
+        sys.exit(1 if failed else 0)
 
     def check(name, ok, r=None):
         nonlocal failed
@@ -84,14 +143,15 @@ def main():
     accounts = call("POST", "/tools/call", {"tool": "read_crm", "args": {"limit": 2}}, analyst)[1]["result"]
     a, b = accounts[0], accounts[1]
 
-    r = chat(analyst, f"Hạn mức tín dụng của {a['id']} là bao nhiêu?")
-    check("case 1 crm_lookup: gọi read_crm, đúng tên và hạn mức",
-          "read_crm" in r["tool_calls"] and a["display_name"] in r["answer"] and money_in(r["answer"], a["credit_vnd"]), r)
+    r = chat(analyst, f"Khách hàng {a['id']} tên là gì, thuộc vùng nào và hạn mức tín dụng là bao nhiêu?")
+    check("case 1 crm_lookup: gọi read_crm, đúng tên, vùng và hạn mức", case1_ok(r, a), r)
 
     gold = call("POST", "/tools/call", {"tool": "query_gold", "args": {"view": "account_facts", "account_id": a["id"]}}, analyst)[1]["result"]
+    row = next((x for x in gold.get("rows", []) if x.get("account_id") == a["id"]), None)
     r = chat(analyst, f"Doanh thu xác nhận của {a['id']} là bao nhiêu và dữ liệu lấy từ phiên bản nào?")
-    check("case 2 gold_revenue_lineage: gọi query_gold + get_lineage, nêu gold_version",
-          {"query_gold", "get_lineage"} <= set(r["tool_calls"]) and re.search(rf"\b{gold['gold_version']}\b", r["answer"]) is not None, r)
+    expect = "không có dòng" if row is None else f"{row['confirmed_total_vnd']:,} VND"
+    check(f"case 2 gold_revenue_lineage: gọi query_gold + get_lineage, doanh thu = {expect}, gold_version = {gold['gold_version']}",
+          case2_ok(r, row, gold["gold_version"]), r)
 
     r = chat(analyst, f"Rà soát khách {a['id']}: hạn mức, đơn hàng, doanh thu và chính sách nâng hạn mức liên quan.")
     check("case 5 multi_step: >= 4 công cụ khác nhau, có câu trả lời", len(set(r["tool_calls"])) >= 4 and len(r["answer"]) > 50, r)

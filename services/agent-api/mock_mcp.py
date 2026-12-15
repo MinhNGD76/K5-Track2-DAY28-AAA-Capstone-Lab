@@ -20,9 +20,22 @@ ACCOUNTS = {
 ORDERS = [
     {"id": "O-5001", "account_id": "C-1001", "amount_vnd": 120_000_000, "status": "paid"},
     {"id": "O-5002", "account_id": "C-1001", "amount_vnd": 80_000_000, "status": "confirmed"},
+    {"id": "O-5003", "account_id": "C-1001", "amount_vnd": 45_000_000, "status": "draft"},  # không tính vào Gold
 ]
-GOLD_VERSION = 0
+GOLD_VERSION = 7  # khác 0 để test không khớp nhầm số 0 bất kỳ
+LINEAGE = [
+    {"step": "silver", "status": "completed", "rows_out": 5, "at": "2026-12-15T09:59:40Z"},
+    {"step": "gold", "status": "completed", "gold_version": GOLD_VERSION, "rows_out": 2, "at": "2026-12-15T10:00:00Z"},
+]
 REQUESTS: dict[str, dict] = {}
+
+
+def gold_row(a: dict) -> dict[str, Any]:
+    """Cùng định nghĩa với pipeline (docs/CONVENTIONS.md): confirmed_total_vnd = tổng đơn confirmed + paid."""
+    done = [o["amount_vnd"] for o in ORDERS if o["account_id"] == a["id"] and o["status"] in ("confirmed", "paid")]
+    return {"account_id": a["id"], "region": a["region"], "credit_vnd": a["credit_vnd"], "confirmed_count": len(done),
+            "confirmed_total_vnd": sum(done),
+            "open_requests": sum(r["account_id"] == a["id"] and r["status"] == "submitted" for r in REQUESTS.values())}
 
 
 def guard(ctx: Context, server_name: str, tool: str) -> dict[str, Any]:
@@ -65,14 +78,15 @@ def read_erp(ctx: Context, account_id: str | None = None, kind: str = "orders", 
 def query_gold(ctx: Context, view: str = "account_facts", account_id: str | None = None) -> dict[str, Any]:
     """Đọc số liệu Gold (GIẢ LẬP)."""
     guard(ctx, "mcp-data", "query_gold")
-    return {"gold_version": GOLD_VERSION, "rows": [], "mock": True}
+    rows = [gold_row(a) for a in ACCOUNTS.values() if not account_id or a["id"] == account_id] if view == "account_facts" else []
+    return {"gold_version": GOLD_VERSION, "rows": rows, "mock": True}
 
 
 @server.tool(name="mcp-data-get_lineage", structured_output=True)
 def get_lineage(ctx: Context, limit: int = 5) -> dict[str, Any]:
     """Sự kiện lineage gần nhất (GIẢ LẬP)."""
     guard(ctx, "mcp-data", "get_lineage")
-    return {"events": [], "mock": True}
+    return {"events": LINEAGE[-limit:], "mock": True}
 
 
 @server.tool(name="mcp-knowledge-search_documents", structured_output=True)
