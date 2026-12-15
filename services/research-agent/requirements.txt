@@ -1,0 +1,11 @@
+a2a-sdk[http-server]==1.4.1
+mcp==1.12.4
+pyjwt==2.10.1
+httpx==0.28.1
+uvicorn==0.34.0
+prometheus-client==0.21.1
+# Ghim theo bộ đã kiểm: mcp 1.12.4 không chạy với pydantic >= 2.12 (thiếu eval_type_backport).
+pydantic==2.11.7
+starlette==1.10.0
+sse-starlette==4.0.0
+protobuf==7.37.0

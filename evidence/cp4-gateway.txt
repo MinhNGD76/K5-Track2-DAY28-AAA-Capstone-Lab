@@ -87,3 +87,26 @@ PASS  JWT gắn cho mcp_data không được chuyển sang mcp_knowledge: search
 PASS  header dạng x-mcp-mcp-data-authorization (gạch ngang) KHÔNG được chuyển tiếp: read_crm: Unauthorized: thiếu JWT người dùng trong
 # 13/13 PASS
 ## end mcp-gateway
+
+## research-agent
+# research-agent selftest — 2026-12-15T15:58:23+0000 — http://127.0.0.1:28111
+PASS  agent card công khai không cần token (HTTP 200, name=research-agent)
+PASS  card có skill policy-research và url (skills=['policy-research'], url=http://research-agent:28111/)
+PASS  /health công khai
+PASS  gửi tác vụ không token -> 401 (HTTP 401)
+PASS  token sai -> 401 (HTTP 401)
+PASS  tasks/get không token -> 401 (HTTP 401)
+PASS  JWT research-agent tự ký: role research, ttl 120s
+PASS  tác vụ trần hạn mức -> completed (completed, 5.6s) 
+PASS  có artifact answer và sources (sources=['DOC-CREDIT-01'])
+PASS  câu trả lời trích [DOC-...] nằm trong sources (trích=['DOC-CREDIT-01'])
+PASS  đi qua trạng thái working có thông điệp (['Đang tìm tài liệu', 'Tìm thấy 4 tài liệu'])
+PASS  nêu >= 2 mức trần có trong tài liệu, không bịa số (đúng=[400000000, 2000000000, 10000000000, 50000000000, 500000000000], lạ=[])
+      answer: Trần hạn mức tín dụng tối đa theo phân khúc là: sme 400.000.000 VND (400 triệu đồng), mid 2.000.000.000 VND (2 tỷ đồng), enterprise 10.000.000.000 VND (10 tỷ đồng) [DOC-CREDIT-01]. Phân khúc được xác định theo doanh thu năm gần nhất: dưới 50 tỷ đồng là sme, từ 50 đến 500 tỷ đồng là mid, trên 500 tỷ đồng là enterprise [DOC-CREDIT-01]. Không hạn mức nào được vượt trần phân khúc, kể cả khi đã có phê duyệt ngoại lệ [DOC-CREDIT-01].
+PASS  A2A 1.0 SendMessage -> TASK_STATE_COMPLETED (2.8s)
+PASS  tasks/get đọc lại tác vụ đã xong
+PASS  câu hỏi rỗng -> failed có thông điệp (failed, 0.0s: Không hoàn thành: câu hỏi rỗng.)
+PASS  câu hỏi quá dài -> failed có thông điệp (failed, 0.0s: Không hoàn thành: câu hỏi dài quá 1000 ký tự.)
+PASS  day28_a2a_tasks_total: completed +2, failed +2
+# 17/17 PASS
+## end research-agent

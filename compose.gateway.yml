@@ -170,3 +170,32 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
+
+  # Agent phụ A2A (issue #19): agent card công khai, POST cần A2A_TOKEN. Tự ký JWT role research (ttl 120 s), tìm tài
+  # liệu qua LiteLLM /mcp (key research chỉ được mcp_knowledge) rồi tổng hợp bằng alias `llm`.
+  research-agent:
+    <<: *service-defaults
+    build:
+      context: ./services/research-agent
+      additional_contexts:
+        libs: ./libs
+    profiles: [agents]
+    environment:
+      A2A_TOKEN: ${A2A_TOKEN:?chạy scripts/init-env}
+      JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env}
+      LITELLM_KEY_RESEARCH: ${LITELLM_KEY_RESEARCH:?chạy scripts/init-env}
+      LITELLM_URL: http://litellm:4000
+      RESEARCH_PUBLIC_URL: http://research-agent:28111/
+    ports:
+      - "127.0.0.1:28111:28111"
+    mem_limit: 384m
+    networks: [agents-net]
+    depends_on:
+      litellm: {condition: service_healthy}
+      mcp-knowledge: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:28111/health',timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
