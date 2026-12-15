@@ -1,0 +1,70 @@
+# SLO và cảnh báo (issue #26). Tên metric và nhãn: docs/CONVENTIONS.md mục 5.
+#
+# Hai nguyên tắc để KHÔNG báo sai khi hệ nhàn rỗi:
+#  - Availability và p95 chỉ cảnh báo khi đủ mẫu (>= 10 chat/giờ, >= 5 chat/5 phút).
+#  - Độ tươi của pipeline đo bằng NHỊP TIM của bước bronze (Airflow gọi mỗi phút, kể cả khi
+#    không có sự kiện mới, outcome="ok"). KHÔNG đo "thời gian từ lần publish cuối": Gold chỉ đổi khi
+#    nguồn đổi, hệ nhàn rỗi sẽ báo sai.
+groups:
+  - name: day28-recording
+    rules:
+      # Số lượt chat; lượt chờ duyệt người (approval_required) tính là thành công.
+      - record: day28:chats:increase1h
+        expr: sum(increase(day28_agent_chats_total[1h]))
+      - record: day28:chats:increase5m
+        expr: sum(increase(day28_agent_chats_total[5m]))
+      # Tử số `or vector(0)`: khi MỌI lượt đều lỗi, series ok/approval_required không tồn tại;
+      # thiếu nó thì phép chia rỗng và alert không bao giờ bật (đúng lúc cần nhất).
+      - record: day28:chat_availability:ratio1h
+        expr: |
+          (sum(increase(day28_agent_chats_total{outcome=~"ok|approval_required"}[1h])) or vector(0))
+          / sum(increase(day28_agent_chats_total[1h]))
+      - record: day28:chat_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(day28_agent_chat_seconds_bucket[5m])))
+
+  - name: day28-alerts
+    rules:
+      - alert: ChatAvailabilityLow
+        expr: day28:chat_availability:ratio1h < 0.99 and day28:chats:increase1h >= 10
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Tỉ lệ chat thành công 1 giờ dưới 99%"
+          description: "Availability {{ $value | humanizePercentage }} trên ít nhất 10 lượt chat."
+
+      - alert: ChatLatencyP95High
+        expr: day28:chat_latency_p95:5m > 20 and day28:chats:increase5m >= 5
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "p95 thời gian một lượt chat vượt 20 giây"
+          description: "p95 5 phút = {{ $value | humanizeDuration }} trên ít nhất 5 lượt chat."
+
+      # Nhịp tim: bước bronze không có lần "ok" nào trong 15 phút (kể cả series chưa từng xuất hiện).
+      - alert: PipelineStalled
+        expr: |
+          sum(increase(day28_pipeline_steps_total{step="bronze",outcome="ok"}[15m])) == 0
+          or sum(absent_over_time(day28_pipeline_steps_total{step="bronze",outcome="ok"}[15m]))
+        for: 1m
+        labels: {severity: page}
+        annotations:
+          summary: "Pipeline không còn chạy: bước bronze không có lần ok nào trong 15 phút"
+
+      # Vế 2 bắt series lỗi MỚI XUẤT HIỆN với giá trị >= 1 (increase() không thấy bước nhảy từ
+      # "chưa có" lên 1). Giao ước vẫn yêu cầu khởi tạo sẵn mọi outcome bằng 0 (CONVENTIONS mục 5).
+      - alert: PipelineErrors
+        expr: |
+          (sum by (step) (increase(day28_pipeline_steps_total{outcome="error"}[10m])) > 0)
+          or
+          (sum by (step) (day28_pipeline_steps_total{outcome="error"}
+                          unless day28_pipeline_steps_total{outcome="error"} offset 10m) > 0)
+        labels: {severity: ticket}
+        annotations:
+          summary: "Bước {{ $labels.step }} của pipeline lỗi trong 10 phút qua"
+
+      - alert: ScrapeDown
+        expr: up == 0
+        for: 1m
+        labels: {severity: page}
+        annotations:
+          summary: "Target {{ $labels.job }} ({{ $labels.instance }}) không scrape được"

@@ -132,6 +132,7 @@ Quy ước để SLO không báo sai:
 - Một lượt chat chờ duyệt người (`approval_required`) **tính là thành công** khi đo availability: availability = (`ok` + `approval_required`) / tổng.
 - Bước `bronze` mà không có sự kiện mới (`changed=false`) vẫn **tính `outcome="ok"`**: đó là nhịp tim của Airflow cho `PipelineStalled`. Vi phạm contract tính `outcome="error"` cho bước `contract`.
 - Nhãn `tool` và `role` chỉ nhận giá trị trong tập đã biết (tránh bùng nổ cardinality).
+- **Khởi tạo sẵn mọi tổ hợp nhãn đã biết bằng 0 lúc service khởi động**, ví dụ `CHATS.labels(outcome=o)` cho mỗi `o` trong `ok, approval_required, error`, và mỗi cặp `step` × `outcome` của pipeline. Lý do: `increase()` không thấy bước nhảy từ "chưa có series" lên 1, nên lỗi đầu tiên sau khi khởi động sẽ bị đếm thiếu. Riêng alert `PipelineErrors` đã có vế dự phòng cho trường hợp này, các chỉ số khác thì chưa.
 - Mỗi service Python tự build mở `GET /metrics` và `GET /health` không cần token.
 
 ## 6. Định nghĩa dữ liệu dùng chung

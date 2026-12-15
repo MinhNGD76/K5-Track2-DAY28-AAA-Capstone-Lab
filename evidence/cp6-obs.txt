@@ -1,0 +1,28 @@
+# CP6 (Prometheus + SLO, issue #26): đầu ra thật, sau khi sửa theo review PR #39
+# Máy tích hợp, 2026-12-15 11:15 UTC. Service đã dựng: minio,postgres,prometheus,qdrant,sandbox-runner
+
+$ scripts/verify.d/20-slo
+  ok   promtool check config --syntax-only prometheus.yml
+  ok   promtool check rules slo.yaml
+  ok   promtool test rules slo_test.yaml
+  target up: 3/10
+  --   target agent-api: service chưa được dựng
+  --   target litellm: service chưa được dựng
+  --   target mcp-actions: service chưa được dựng
+  --   target mcp-data: service chưa được dựng
+  --   target mcp-knowledge: service chưa được dựng
+  --   target pipeline: service chưa được dựng
+  --   target research-agent: service chưa được dựng
+  ok   không có target/alert bất thường với các service đã dựng
+  (mã thoát 0)
+
+$ docker compose stop qdrant; chờ 75 giây; scripts/verify.d/20-slo
+  target up: 2/10
+  FAIL target qdrant down: Get "http://qdrant:6333/metrics": dial tcp: lookup qdrant on 127.0.0.11:53: no such host
+  FAIL alert ScrapeDown đang bật (job=qdrant)
+  (mã thoát 1)
+
+$ docker compose start qdrant; chờ đến khi hết cảnh báo; scripts/verify.d/20-slo
+  target up: 3/10
+  ok   không có target/alert bất thường với các service đã dựng
+  (mã thoát 0)
