@@ -39,11 +39,15 @@ Từ Bash tại gốc repo, dùng lệnh chỉ đọc dưới đây. Script đă
 docker compose exec -T agent-api python - < pipeline/tests/knowledge_live.py
 ```
 
-- Nếu Agent trả 502 kèm `LiteLLM embed trả HTTP 400` hoặc `413`, thử lại với câu hỏi ngắn hơn. MCP Knowledge cho phép tới 1.000 ký tự, nhưng MiniLM trong cấu hình của nhóm chỉ nhận 128 token. Nếu câu ngắn vẫn lỗi, kiểm tra định dạng yêu cầu và log LiteLLM. Riêng mã 400 chưa đủ để kết luận truy vấn quá dài.
+- Nếu Agent trả 502 kèm `LiteLLM embed trả HTTP 400` hoặc `413`, thử rút gọn câu hỏi, chỉ giữ điều khoản cần tra cứu. Nếu câu ngắn vẫn lỗi, kiểm tra định dạng yêu cầu và log LiteLLM. Riêng mã 400 chưa đủ để kết luận truy vấn quá dài.
 - Với `embed` trả 401 hoặc 403, kiểm tra quyền dùng mô hình của khóa MCP Knowledge. Với 429, kiểm tra hạn mức và tần suất gọi LiteLLM.
 - Nếu gặp `ReadTimeout` khi gọi `embed`, kiểm tra LiteLLM và dịch vụ embedding như bên dưới. API health của Agent chưa xác nhận được bước này.
 - Nếu thiếu collection `docs`, kiểm tra bốn task của `day28_documents`. Đợi `docs_embed` hoàn tất rồi chạy lại phép thử. Kiểm tra lỗi contract trước khi thử nạp lại.
 - Nếu cả hai truy vấn đạt mà chat vẫn thiếu trích dẫn, kiểm tra `tool_calls` và câu trả lời trong trace. Phép thử chỉ đọc không đánh giá khả năng chống prompt injection của mô hình.
+
+### Khi nào nên rút gọn câu hỏi?
+
+MCP Knowledge cho phép tới 1.000 ký tự, nhưng MiniLM trong cấu hình của nhóm chỉ nhận 128 token. Trong [lần đo với vLLM ở #65](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/pull/65#pullrequestreview-6356055029), câu hỏi tiếng Việt dài **khoảng 480 ký tự** đã gần chạm giới hạn này. Số token thay đổi theo nội dung. Khi lấy 480 ký tự đầu của từng trường `content` đủ dài trong `data/documents/policies.json`, tokenizer MiniLM đếm được từ 113 đến 152 token trên 8 mẫu, tính cả token đặc biệt.
 
 ### Kiểm tra embedding khi dịch vụ khởi động lại liên tục
 
