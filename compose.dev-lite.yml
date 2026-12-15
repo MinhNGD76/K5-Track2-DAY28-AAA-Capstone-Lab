@@ -19,10 +19,11 @@ services:
     <<: *service-defaults
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8.3
     profiles: [lite]
-    command: ["--model-id", "/models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}", "--port", "8000"]
+    # 2 tokenizer worker + trần 2 GiB: mô hình đa ngôn ngữ (từ vựng 250k) dùng ~0,9 GiB; trần 1 GiB làm container khởi động lại liên tục.
+    command: ["--model-id", "/models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}", "--port", "8000", "--tokenization-workers", "2"]
     volumes:
       - ./models:/models:ro
-    mem_limit: 1g
+    mem_limit: 2g
     networks:
       models:
         aliases: [vllm-embedding]

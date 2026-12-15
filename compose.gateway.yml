@@ -7,4 +7,87 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
-services: {}
+services:
+  # Embedding 384 chiều chạy cục bộ, offline. Chỉ LiteLLM gọi được (mạng models nội bộ).
+  # Máy yếu: compose.dev-lite.yml thay bằng tei-embedding mang cùng alias mạng và cổng.
+  vllm-embedding:
+    <<: *service-defaults
+    image: vllm/vllm-openai-cpu:v0.35.0
+    profiles: [full]
+    command:
+      - --model=/models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}
+      - --runner=pooling
+      - --served-model-name=embed
+      - --max-model-len=512
+      - --host=0.0.0.0
+      - --port=8000
+    environment:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      VLLM_CPU_KVCACHE_SPACE: "1"
+    volumes:
+      - ./models:/models:ro
+    mem_limit: 4g
+    networks: [models]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 12
+      start_period: 60s
+
+  # Cổng mô hình duy nhất: alias llm (nhà cung cấp của nhóm) và embed (vllm-embedding / tei-embedding).
+  litellm:
+    <<: *service-defaults
+    image: ghcr.io/berriai/litellm:v1.111.0
+    profiles: [agents]
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    env_file:
+      # LLM_API_KEY, LLM_MODEL (chỉ litellm nạp file này). Không bắt buộc ở mức compose để
+      # `config`/`make verify` chạy được trên máy không có LLM (init-env --skip-llm); init-env kiểm file khi cần.
+      - path: .llm.env
+        required: false
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?chạy scripts/init-env}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?chạy scripts/init-env}@postgres:5432/litellm
+      EMBED_API_BASE: http://vllm-embedding:8000/v1
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:-}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:28108:4000"
+    mem_limit: 2g
+    networks: [agents-net, obs-net, models]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:4000/health/liveliness',timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 40s
+
+  # Job một lần: đăng ký virtual key (giá trị lấy từ .env) với ngân sách và alias được dùng. Chạy lại an toàn.
+  litellm-init:
+    <<: *service-defaults
+    image: curlimages/curl:8.11.1
+    profiles: [agents]
+    restart: "no"                 # job một lần
+    entrypoint: ["sh", "/litellm-init.sh"]
+    environment:
+      LITELLM_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?chạy scripts/init-env}
+      LITELLM_KEY_AGENT_API: ${LITELLM_KEY_AGENT_API:?chạy scripts/init-env}
+      LITELLM_KEY_RESEARCH: ${LITELLM_KEY_RESEARCH:?chạy scripts/init-env}
+      LITELLM_KEY_PIPELINE: ${LITELLM_KEY_PIPELINE:?chạy scripts/init-env}
+      LITELLM_KEY_MCP_KNOWLEDGE: ${LITELLM_KEY_MCP_KNOWLEDGE:?chạy scripts/init-env}
+      AGENT_API_BUDGET: ${AGENT_API_BUDGET:-1.0}
+      RESEARCH_BUDGET: ${RESEARCH_BUDGET:-0.5}
+    volumes:
+      - ./litellm/init-keys.sh:/litellm-init.sh:ro
+    mem_limit: 64m
+    networks: [agents-net]
+    depends_on:
+      litellm: {condition: service_healthy}
