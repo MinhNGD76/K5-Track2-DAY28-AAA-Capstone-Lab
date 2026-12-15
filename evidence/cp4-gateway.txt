@@ -47,20 +47,20 @@ PASS  tổng số dòng mới sau cả bài kiểm: 2 (1 khóa tuần tự + 1 k
 ## end mcp-actions
 
 ## mcp-knowledge
-# mcp-knowledge selftest — 2026-12-15T14:23:36+0000 — http://127.0.0.1:28113/mcp
+# mcp-knowledge selftest — 2026-12-15T15:00:09+0000 — http://127.0.0.1:28113/mcp
 PASS  /health -> 200
 PASS  tools/list: ['get_document', 'search_documents']
 PASS  không có JWT -> từ chối: Error executing tool search_documents: Unauthorized: thiếu JWT người dùng trong 
 PASS  collection `docs` có 48 tài liệu
-PASS  viewer "Ai được phê duyệt hạn mức tín dụng?" -> [('DOC-CREDIT-05', 0.6244), ('DOC-CREDIT-02', 0.5809), ('DOC-CREDIT-11', 0.552)]
+PASS  viewer "Ai được phê duyệt hạn mức tín dụng?" -> [('DOC-CREDIT-05', 0.6858), ('DOC-CREDIT-09', 0.6314), ('DOC-CREDIT-02', 0.6211)]
 PASS  kết quả có title/content: Thẩm quyền phê duyệt yêu cầu hạn mức theo giá trị
 PASS  viewer tìm đúng tiêu đề của DOC-CREDIT-08 (analyst) -> không thấy; min_role trả về: ['viewer']
-PASS  analyst cùng câu đó -> thấy DOC-CREDIT-08: ['DOC-CREDIT-08', 'DOC-CREDIT-03', 'DOC-AGENT-02']
-PASS  research (ngang analyst) -> thấy DOC-CREDIT-08, không thấy admin: ['DOC-CREDIT-08', 'DOC-CREDIT-03', 'DOC-AGENT-02']
+PASS  analyst cùng câu đó -> thấy DOC-CREDIT-08: ['DOC-CREDIT-08', 'DOC-AGENT-02', 'DOC-CREDIT-07']
+PASS  research (ngang analyst) -> thấy DOC-CREDIT-08, không thấy admin: ['DOC-CREDIT-08', 'DOC-AGENT-02', 'DOC-CREDIT-07']
 PASS  viewer get_document(DOC-CREDIT-08) -> Error executing tool get_document: không tìm thấy tài liệu DOC-CREDIT-08 (không tồn tại ho
 PASS  analyst get_document(DOC-CREDIT-08) -> Ngoại lệ hạn mức và danh sách theo dõi nội bộ
-PASS  DOC-PRIVACY-04 (admin): analyst không thấy, admin đọc được
-PASS  lọc category=order -> ['DOC-ORDER-04', 'DOC-ORDER-06', 'DOC-ORDER-02', 'DOC-ORDER-01', 'DOC-ORDER-05']
+PASS  DOC-OPS-05 (admin): analyst không thấy, admin đọc được
+PASS  lọc category=order -> ['DOC-ORDER-02', 'DOC-ORDER-04', 'DOC-ORDER-06', 'DOC-ORDER-01', 'DOC-ORDER-05']
 PASS  search_documents({'query': 'x', 'top_k': 50}) -> lỗi: top_k phải là số nguyên từ 1 đến 10
 PASS  search_documents({'query': 'x', 'category': 'secret'}) -> lỗi: category phải là một trong ['credit', 'order', 'data', 'ops', 'privacy
 PASS  search_documents({'query': '   '}) -> lỗi: query phải là chuỗi không rỗng, tối đa 1000 ký tự

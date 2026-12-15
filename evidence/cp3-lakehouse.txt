@@ -49,3 +49,33 @@ silver_to_gold|upstream_failed|0|1
 
 Separate storage check against compose.core.yml at adff3d9, using minio-init and the pipeline image:
 Core MinIO OK: Delta append/read and JSON put/get
+
+## qdrant-docs
+# docs -> Qdrant check — 2026-12-15T15:00:27+0000
+PASS  4 bước qua API: docs_bronze=200, docs_silver=200, docs_contract=200, docs_embed=200
+PASS  collection `docs`: 384 chiều, Cosine
+PASS  payload index: ['category', 'doc_id', 'min_role']
+PASS  Qdrant có 48 point = 48 tài liệu nguồn
+PASS  point id = số xác định từ doc_id (sha256), không thừa point lạ
+PASS  chạy lại docs_embed không đổi nguồn -> {'changed': False, 'upserted': 0, 'deleted': 0, 'chunks': 0, 'rows': 48}
+PASS  viewer "Ai được phê duyệt hạn mức tín dụng?" -> [('DOC-CREDIT-05', 'credit', 'viewer', 0.686), ('DOC-CREDIT-09', 'credit', 'viewer', 0.631), ('DOC-CREDIT-02', 'credit', 'viewer', 0.621)]
+PASS  viewer tìm đúng tiêu đề DOC-CREDIT-08 (min_role=analyst) -> không thấy; min_role trả về ['viewer']
+PASS  analyst cùng câu đó -> DOC-CREDIT-08 đứng đầu: [('DOC-CREDIT-08', 'credit', 'analyst', 0.701), ('DOC-AGENT-02', 'agent', 'viewer', 0.514)]
+PASS  analyst tìm đúng tiêu đề DOC-OPS-05 (min_role=admin) -> không thấy; min_role trả về ['analyst', 'viewer']
+PASS  admin cùng câu đó -> DOC-OPS-05 đứng đầu: [('DOC-OPS-05', 'ops', 'admin', 0.735), ('DOC-PRIVACY-03', 'privacy', 'viewer', 0.392)]
+PASS  sửa DOC-CREDIT-01 + xóa DOC-VENDOR-09 -> bronze +2 dòng, embed lại 1, xóa 1 point, còn 47
+PASS  tài liệu sai contract -> {'documents_group': 1, 'documents_role': 1}, không embed, Qdrant giữ 47 point
+PASS  gọi thẳng docs_embed khi Silver chưa đạt contract -> từ chối {'silver_documents_not_approved': 1}
+PASS  chạy lại với file thật -> Qdrant về 48 point (embed lại 2)
+# 15/15 PASS
+## end qdrant-docs
+
+## airflow-docs
+2026-12-15 | #15 | DAG day28_documents chạy thật trên Airflow 2.11.1, gọi HTTP tới pipeline đang chạy
+Command: docker compose run --rm --no-deps airflow-scheduler airflow dags test day28_documents
+Marking task as SUCCESS. dag_id=day28_documents, task_id=docs_bronze
+Marking task as SUCCESS. dag_id=day28_documents, task_id=docs_silver
+Marking task as SUCCESS. dag_id=day28_documents, task_id=docs_contract
+Marking task as SUCCESS. dag_id=day28_documents, task_id=docs_embed
+DagRun Finished: dag_id=day28_documents, run_duration=1.707542, state=success
+## end airflow-docs
