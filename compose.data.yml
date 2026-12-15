@@ -7,6 +7,10 @@ x-service-defaults: &service-defaults
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
+configs:
+  data-policies:
+    file: ./data/documents/policies.json
+
 x-airflow: &airflow
   <<: *service-defaults
   build: ./airflow
@@ -77,6 +81,9 @@ services:
   pipeline:
     <<: *service-defaults
     build: ./pipeline
+    configs:
+      - source: data-policies
+        target: /app/data/documents/policies.json
     profiles: [data]
     networks: [core-net, agents-net]
     mem_limit: 2g

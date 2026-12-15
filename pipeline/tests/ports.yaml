@@ -1,0 +1,6 @@
+# Disposable project only. Kafka Connect uses CDC_HOST_PORT=0 in run.py.
+services:
+  minio:
+    ports: !reset []
+  pipeline:
+    ports: !reset []

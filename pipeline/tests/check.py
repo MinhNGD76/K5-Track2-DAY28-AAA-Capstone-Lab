@@ -71,6 +71,7 @@ def publish(account=None, credit=None):
     step("gold")
     if before:
         assert get("/publication") == before
+        assert get("/gold/account_facts")["gold_version"] == before["gold_version"]
     step("publish")
     manifest = get("/publication")
     version = manifest["gold_version"]
@@ -94,6 +95,16 @@ def publish(account=None, credit=None):
                          password=os.environ["INGEST_DB_PASSWORD"]) as conn:
         serving = conn.execute("SELECT account_id,confirmed_total_vnd,gold_version FROM serving.account_features").fetchall()
     assert len(serving) == len(table("silver/accounts"))
+    rows = []
+    while len(rows) < len(serving):
+        page = get(f"/gold/account_facts?offset={len(rows)}&limit=80&gold_version={version}")
+        assert page["gold_version"] == version and page["total"] == len(serving)
+        assert 0 < len(page["rows"]) <= 80
+        rows.extend(page["rows"])
+    assert [r["account_id"] for r in rows] == sorted(key for key, _, _ in serving)
+    assert all(r["confirmed_total_vnd"] == totals.get(r["account_id"], 0) for r in rows)
+    assert get("/facts/" + rows[0]["account_id"]) == {**rows[0], "gold_version": version}
+    get(f"/gold/account_facts?gold_version={version + 1}", 409)
     assert all(v == version and amount == totals.get(key, 0) for key, amount, v in serving)
     assert sum(r["confirmed_total_vnd"] for r in get("/gold/region_summary")["rows"]) == sum(totals.values())
     assert get("/tables")["gold/account_facts"]["version"] == version
@@ -103,7 +114,15 @@ def publish(account=None, credit=None):
 
 phase = sys.argv[1]
 if phase == "init":
-    s3.create_bucket(Bucket="lake")
+    s3.head_bucket(Bucket="lake")
+    get("/gold/account_facts", 404)
+    try:
+        urlopen(url + "/gold/account_facts", timeout=10)
+    except HTTPError as exc:
+        assert exc.code == 401
+    else:
+        raise AssertionError("Gold exposed without a token")
+    get("/gold/account_facts?limit=0", 422)
     assert urlopen(url + "/health").status == 200
     step("bronze", "wrong", 401)
     step("silver", status=500)
@@ -139,6 +158,7 @@ elif phase == "invalid":
     step("gold", status=422)
     step("publish", status=422)
     assert get("/publication") == before and facts == get("/facts/" + sys.argv[2])
+    assert get("/gold/account_facts")["gold_version"] == before["gold_version"]
     assert get("/tables")["gold/account_facts"]["version"] == before["gold_version"]
     assert objects("quarantine/contract/") and objects("contracts/")
     obj = objects("quarantine/contract/")[0]

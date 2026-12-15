@@ -2,7 +2,6 @@
 import json
 import os
 import secrets
-import subprocess
 import sys
 from pathlib import Path
 
@@ -10,7 +9,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "cdc"))
 import test_cdc as cdc
 
-cdc.COMPOSE.extend(["-f", "../pipeline/tests/stack.yaml"])
+# Use a fresh project to run the team services and MinIO init job.
+cdc.COMPOSE = ["docker", "compose", "-p", "pipeline-test-" + secrets.token_hex(5),
+               "-f", "../compose.yml", "-f", "../compose.core.yml", "-f", "../compose.data.yml",
+               "-f", "../pipeline/tests/ports.yaml", "--profile", "core", "--profile", "data"]
 
 
 def check(*args):
@@ -19,18 +21,20 @@ def check(*args):
 
 
 def run():
-    for name in ("POSTGRES_PASSWORD", "CDC_PASSWORD", "INGEST_DB_PASSWORD", "APP_DB_PASSWORD",
+    for name in ("PG_ADMIN_PASSWORD", "CDC_PASSWORD", "INGEST_DB_PASSWORD", "APP_DB_PASSWORD",
                  "AIRFLOW_DB_PASSWORD", "LITELLM_DB_PASSWORD", "LANGFUSE_DB_PASSWORD",
-                 "AGENT_DB_PASSWORD", "MINIO_ROOT_PASSWORD", "PIPELINE_TOKEN"):
+                 "AGENT_DB_PASSWORD", "QDRANT_API_KEY", "MINIO_ROOT_PASSWORD", "PIPELINE_TOKEN"):
         os.environ[name] = secrets.token_hex(20)
+    os.environ["MINIO_ROOT_USER"] = "day28admin"
     os.environ["CDC_HOST_PORT"] = "0"
     try:
         cdc.compose("up", "--build", "--wait", "--wait-timeout", "200",
                     "postgres", "connect", "pipeline", "minio", timeout=600)
+        cdc.compose("run", "--rm", "--no-deps", "minio-init")
         check("init")
-        seed = subprocess.check_output([sys.executable, str(ROOT / "data/seed.py")])
-        cdc.sql(seed.decode())
-        cdc.compose("run", "--rm", "--no-deps", "register-cdc")
+        print(cdc.compose("exec", "-T", "pipeline", "python", "-", "/app/data/documents/policies.json",
+                          data=Path(__file__).with_name("contracts_test.py").read_bytes()), flush=True)
+        cdc.compose("run", "--build", "--rm", "--no-deps", "register-cdc")
         cdc.wait_running()
         counts = {t.split(".")[1]: int(cdc.sql(f"SELECT count(*) FROM {t}")) for t in cdc.TABLES}
         check("snapshot", json.dumps(counts))

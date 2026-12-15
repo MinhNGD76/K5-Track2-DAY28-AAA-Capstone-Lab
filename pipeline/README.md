@@ -1,6 +1,6 @@
 # Pipeline Data · #12 và #13
 
-Từ thư mục gốc, chạy `python pipeline/tests/run.py` với Docker Compose v2 hỗ trợ `--wait`. Test dùng project riêng, mật khẩu ngẫu nhiên và MinIO tạm. Cuối test, script dọn container và volume của project đó. File `tests/stack.yaml` chỉ dùng cùng hạ tầng thử nghiệm của #9.
+Từ thư mục gốc, chạy `python pipeline/tests/run.py` với Docker Compose hỗ trợ `--wait` và `!reset`. Test dùng các file Compose gốc, Core và Data trong project riêng với mật khẩu ngẫu nhiên. `tests/ports.yaml` bỏ cổng host của MinIO và pipeline, còn Kafka Connect dùng cổng ngẫu nhiên. Cuối test, script dọn container và volume của project đó.
 
 ## Ghép với #3, #5 và #9
 
@@ -33,13 +33,18 @@ Tất cả các đường dẫn dưới đây cần Bearer token. Các API dữ 
 |---|---|
 | `/publication` | Manifest có `gold_version`, `region_version`, `published_at` UTC, `cdc_delay` (giây), phiên bản Silver và số dòng |
 | `/facts/{account_id}` | Một object gồm `account_id`, `region`, `credit_vnd`, `confirmed_count`, `confirmed_total_vnd`, `open_requests`, `gold_version` |
+| `/gold/account_facts?offset=0&limit=100` | `gold_version`, tổng số khách `total` và mảng `rows` xếp theo `account_id` tăng dần |
 | `/gold/region_summary` | Object gồm `gold_version` và mảng `rows` tổng hợp theo vùng |
 | `/tables` | Map đường dẫn Delta sang `version` và `rows` vật lý mới nhất, có thể gồm Gold đang chờ publish |
 | `/lineage/events?limit=20` | Mảng sự kiện mới nhất trước, giới hạn từ 1 đến 100 |
 
+Khi `query_gold` chọn `account_facts` và bỏ trống `account_id`, đọc từ `offset=0` với `limit` từ 1 đến 500 (mặc định 100). Ở trang sau, tăng `offset` theo số dòng đã đọc và truyền thêm `gold_version` của trang đầu. Nếu nhận HTTP 409, bỏ các trang đã lấy và đọc lại từ đầu để tránh trộn hai phiên bản công bố.
+
 ## Phối hợp với #15
 
-Contract tài liệu chạy riêng theo lịch tài liệu. Sau khi tạo view DuckDB `documents` có năm cột `id, title, category, min_role, content`, gọi `quality.evaluate(db, "documents")` để lấy số vi phạm theo từng quy tắc. Bước `docs_contract` của #15 chịu trách nhiệm xử lý kết quả trước khi embed. Thử kiểm tra cả dữ liệu hợp lệ và bản sao cố tình làm hỏng khi có file từ #10 (Bash, tại gốc repo):
+Compose cấp file của #10 tại `/app/data/documents/policies.json` trong pipeline ở chế độ chỉ đọc. Sau khi tạo view DuckDB `documents` có năm cột `id, title, category, min_role, content`, gọi `quality.evaluate(db, "documents")` để lấy số vi phạm của 7 quy tắc, gồm định dạng mã và đối chiếu nhóm trong mã với `category`. Các bước `docs_*` thuộc #15, trong đó `docs_contract` xử lý kết quả trước khi embed.
+
+Chạy riêng test với 48 tài liệu và bản sao có lỗi bằng Bash tại gốc repo.
 
 ```bash
 docker build -t day28-pipeline ./pipeline
