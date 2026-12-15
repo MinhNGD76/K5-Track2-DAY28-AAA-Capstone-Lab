@@ -4,13 +4,20 @@
 #  2. Nếu Grafana đang chạy: datasource khỏe, dashboard đã được nạp, rồi chạy truy vấn của TỪNG panel
 #     qua /api/ds/query (đúng đường UI dùng) và đếm panel có ít nhất một giá trị.
 # Thiếu dữ liệu chỉ tính lỗi khi mọi target Prometheus đều up (hệ đầy đủ); máy chỉ dựng một phần thì in thông tin.
+# Panel đếm lưu lượng agent (chat, tool, sandbox, A2A) chỉ có dữ liệu sau khi có người hỏi agent. Trên máy trống,
+# `make verify` chạy ngay sau `make up` nên chúng trống một cách đúng đắn. Khi KHÔNG có chat nào trong 1 giờ qua
+# (cùng khoảng thời gian panel đọc), các panel đó không bị tính; mọi panel còn lại vẫn phải có dữ liệu.
+# Đã có chat thì giữ nguyên ngưỡng >= $need panel.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 dash=observability/grafana/dashboards/day28.json
 graf=http://127.0.0.1:28105
 prom=http://127.0.0.1:28106
 need=12
 fail=0
+# Panel phụ thuộc lưu lượng agent: truy vấn dùng bộ đếm do agent-api / sandbox / research-agent phát ra,
+# hoặc luật ghi chat_availability dựng từ chúng.
+traffic_re='day28_agent_(chats|tool_calls|tool_denied)_total|day28_sandbox_runs_total|day28_a2a_tasks_total|day28:chat_availability'
 
 if ! jq -e . "$dash" >/dev/null 2>&1; then echo "  FAIL $dash không phải JSON hợp lệ"; exit 1; fi
 n=$(jq '.panels | length' "$dash")
@@ -39,9 +46,14 @@ else
   echo "  FAIL Grafana chưa nạp dashboard day28-overview"; exit 1
 fi
 
-with_data=0
+with_data=0; base_total=0; base_data=0; traffic_total=0
 while IFS= read -r panel; do
   title=$(jq -r .title <<<"$panel")
+  if jq -e --arg re "$traffic_re" '[.targets[].expr | test($re)] | any' <<<"$panel" >/dev/null; then
+    is_traffic=1; traffic_total=$((traffic_total + 1))
+  else
+    is_traffic=0; base_total=$((base_total + 1))
+  fi
   body=$(jq -c '{from: "now-1h", to: "now", queries: [.targets[] | {
       refId, expr, datasource: {type: "prometheus", uid: "prometheus"},
       instant: (.instant // false), range: ((.instant // false) | not), intervalMs: 15000, maxDataPoints: 240}]}' <<<"$panel")
@@ -50,7 +62,8 @@ while IFS= read -r panel; do
   read -r cnt max < <(jq -r '[.results[]?.frames[]?.data.values[1:][]?[]? | select(. != null)]
                              | "\(length) \(if length > 0 then max else "-" end)"' <<<"$res")
   if [ "${cnt:-0}" -gt 0 ]; then
-    with_data=$((with_data + 1)); printf '  ok   %-40s max=%s\n' "$title" "$max"
+    with_data=$((with_data + 1)); [ "$is_traffic" = 0 ] && base_data=$((base_data + 1))
+    printf '  ok   %-40s max=%s\n' "$title" "$max"
   else
     printf '  --   %-40s không có dữ liệu\n' "$title"
   fi
@@ -58,8 +71,12 @@ done < <(jq -c '.panels[]' "$dash")
 
 down=$(curl -fsS -m 5 "$prom/api/v1/query" --data-urlencode 'query=count(up == 0) or vector(0)' 2>/dev/null \
        | jq -r '.data.result[0].value[1] // "?"')
+chats_1h=$(curl -fsS -m 5 "$prom/api/v1/query" --data-urlencode 'query=sum(increase(day28_agent_chats_total[1h])) or vector(0)' 2>/dev/null \
+           | jq -r '.data.result[0].value[1] // "?"')
 if [ "$with_data" -ge "$need" ]; then
   echo "  ok   $with_data/$n panel có dữ liệu (>= $need)"
+elif [ "$down" = "0" ] && [ "$chats_1h" != "?" ] && [ "${chats_1h%.*}" = "0" ] && [ "$base_data" -eq "$base_total" ]; then
+  echo "  ok   $base_data/$base_total panel không phụ thuộc lưu lượng có dữ liệu; $traffic_total panel đếm lưu lượng agent chưa có (chưa có chat nào trong 1 giờ qua). Chạy make test rồi make verify lại để kiểm đủ >= $need panel"
 elif [ "$down" = "0" ]; then
   echo "  FAIL $with_data/$n panel có dữ liệu (< $need) dù mọi target đều up"; fail=1
 else
