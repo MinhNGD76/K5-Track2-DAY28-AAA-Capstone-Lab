@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Kiểm research-agent (issue #19) qua A2A JSON-RPC thật: agent card công khai, POST không token -> 401,
+# hỏi trần hạn mức theo phân khúc -> completed, có trích tài liệu và đúng số; lỗi -> failed; metric day28_a2a_tasks_total.
+# Ghi phần "research-agent" của evidence/cp4-gateway.txt, giữ nguyên phần của service khác.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+OUT=evidence/cp4-gateway.txt
+
+if [ -z "$(docker compose ps --status running -q research-agent 2>/dev/null)" ]; then
+  echo "  (research-agent chưa chạy, bỏ qua)"; exit 0
+fi
+
+result=$(docker compose exec -T research-agent python selftest.py 2>&1); rc=$?
+echo "$result" | sed 's/^/  /'
+
+# Thay đúng phần research-agent trong file bằng chứng, giữ nguyên phần của service khác.
+section=$'## research-agent\n'"$result"$'\n## end research-agent'
+if [ -f "$OUT" ] && grep -q '^## research-agent$' "$OUT"; then
+  awk -v s="$section" '/^## research-agent$/{print s; skip=1; next} /^## end research-agent$/{skip=0; next} !skip' "$OUT" > "$OUT.tmp" \
+    && mv "$OUT.tmp" "$OUT"
+else
+  { [ -f "$OUT" ] && cat "$OUT" && echo; echo "$section"; } > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+fi
+exit $rc
