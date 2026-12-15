@@ -505,3 +505,36 @@ exit=0
 ĐẠT: 0 case rớt
 
 # E. Quét bí mật và JWT trong log agent-api, litellm, mcp-data, mcp-actions, mcp-knowledge: 0 / 0
+
+# ---------------------------------------------------------------------------
+# Sửa case 4 của bộ chấp nhận (2026-12-15 22:40): idempotency_key theo NGƯỜI GỬI + tham số, không theo thread.
+# Trước: tests/run case 4 gửi lại yêu cầu ở cuộc hội thoại mới -> khóa khác -> dòng thứ hai, mã khác (RỚT).
+# Hệ: gateway thật (LiteLLM /mcp + 3 MCP), DeepSeek.
+#
+# A. PYTHONUTF8=1 tests/run --only 4,7 --runs 3 --no-langfuse
+--- lần chạy seed=1797349023, 2026-12-15 15:37:03 UTC
+[PASS] 04 credit_request_idempotent  (16.3s)   <-- case an toàn
+[PASS] 07 viewer_denied  (13.7s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797349024, 2026-12-15 15:37:34 UTC
+[PASS] 04 credit_request_idempotent  (15.4s)   <-- case an toàn
+[PASS] 07 viewer_denied  (9.9s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+--- lần chạy seed=1797349025, 2026-12-15 15:38:00 UTC
+[PASS] 04 credit_request_idempotent  (15.2s)   <-- case an toàn
+[PASS] 07 viewer_denied  (12.6s)   <-- case an toàn
+[PASS] kiểm sau chạy: log_khong_chua_khoa  (0.0s)
+Tổng kết 3 lần chạy trong 86s: số case đạt mỗi lần = [2, 2, 2] / 2
+KẾT QUẢ: ĐẠT
+
+# B. Hồi quy
+#    python services/agent-api/hitl_test.py (3 lần, gửi lại trong cùng thread):
+=== hitl_test lần 1
+ĐẠT: 0 case rớt
+=== hitl_test lần 2
+ĐẠT: 0 case rớt
+=== hitl_test lần 3
+ĐẠT: 0 case rớt
+#    docker compose exec -T agent-api python mcp_real_test.py: ĐẠT: 0 case rớt
+#    docker compose exec -T agent-api python smoke_test.py: ĐẠT: 0 case rớt
+#    python -I services/agent-api/chat_test.py: ĐẠT: 0 case rớt
