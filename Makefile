@@ -22,7 +22,8 @@ models: ## Tải mô hình embedding vào ./models (một lần; script do Gatew
 up: init-env ## Dựng và chờ mọi service sẵn sàng (idempotent)
 	@scripts/check-compose
 	@if [ -x scripts/download-models ] && grep -qE '^COMPOSE_PROFILES=.*\bfull\b' .env && [ -z "$$(ls -A models 2>/dev/null)" ]; then $(MAKE) --no-print-directory models; fi
-	docker compose up -d --remove-orphans
+	# --build: sau git pull vẫn chạy đúng mã mới (image cũ trong cache không bị dùng lại); lớp đã có thì build gần như tức thì.
+	docker compose up -d --build --remove-orphans
 	@scripts/wait-ready
 
 up-lite: ## Như up, cho máy yếu (compose.dev-lite.yml, không Airflow/Langfuse)
