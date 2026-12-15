@@ -15,9 +15,10 @@
 | qdrant | core | 6333 | 28107 | core, agents |
 | connect | data | 8083 | 28115 | core |
 | register-cdc (chạy 1 lần) | data | | | core |
-| airflow, airflow-scheduler | data | 8080 | 28102 | core |
+| airflow, airflow-scheduler | full | 8080 | 28102 | core |
 | pipeline | data | 28116 | 28116 | core, agents |
-| vllm-embedding | agents | 8000 | không | models |
+| vllm-embedding | full | 8000 | không | models |
+| tei-embedding (chỉ trong `compose.dev-lite.yml`) | lite | 8000 (alias mạng `vllm-embedding`) | không | models |
 | litellm | agents | 4000 | 28108 | agents, obs, models |
 | mcp-data | agents | 28112 | 28112 | agents |
 | mcp-knowledge | agents | 28113 | 28113 | agents |
@@ -25,10 +26,10 @@
 | research-agent | agents | 28111 | 28111 | agents |
 | sandbox-runner | agents | 28117 (nội bộ) | không | sandbox |
 | agent-api | agents | 28101 | 28101 | agents, obs, sandbox |
-| clickhouse | observability | 8123, 9000 | không | obs |
-| redis | observability | 6379 | không | obs |
-| langfuse-web | observability | 3000 | 28109 | obs, core |
-| langfuse-worker | observability | 3030 | không | obs, core |
+| clickhouse | full | 8123, 9000 | không | obs |
+| redis | full | 6379 | không | obs |
+| langfuse-web | full | 3000 | 28109 | obs, core |
+| langfuse-worker | full | 3030 | không | obs, core |
 | prometheus | observability | 9090 | 28106 | obs + mọi mạng khác để scrape |
 | grafana | observability | 3000 | 28105 | obs |
 
@@ -36,7 +37,7 @@ Ghi chú:
 
 - Mạng: `core` = core-net, `agents` = agents-net, `obs` = obs-net, `sandbox` = sandbox-net (`internal: true`), `models` = mạng nội bộ chỉ có LiteLLM và vllm-embedding. Nếu một service cần gọi service ở mạng khác thì **thêm mạng cho nó**, và sửa bảng này trong cùng PR.
 - sandbox-runner nghe cổng 28117 (không publish). Cổng này chưa có trong SERVICES.md vì không publish ra host.
-- Mỗi service có đúng một profile. `make up` bật cả bốn; máy yếu bật từng phần bằng `COMPOSE_PROFILES`.
+- Mỗi service có đúng một nhóm profile: `core`, `data`, `agents`, `observability`; service nặng (airflow, vllm-embedding, clickhouse, redis, langfuse-*) chỉ ở `full`; `lite` dành cho thay thế nhẹ. `make up` bật `core,data,agents,observability,full`; máy yếu bỏ `full`, thêm `lite`. Chi tiết, mẫu service và ngân sách RAM: [COMPOSE](COMPOSE.md). Compose chia theo file `compose.<vai>.yml`, mỗi người chỉ sửa file của mình.
 - Mọi service: image **ghim phiên bản** (tag trong SERVICES.md), `mem_limit`, `restart: unless-stopped`, healthcheck (hoặc kiểm trong `scripts/wait-ready` nếu image không có curl như Qdrant). Service chạy một lần phải thoát mã 0 và **không** dùng `compose up --wait`.
 - Dữ liệu bền nằm trong named volume của project `vin-day28`, không bind mount vào repo (ngoại lệ: `./models` chỉ đọc cho vllm-embedding).
 - `compose.dev-lite.yml` chỉ là override cho máy yếu: bỏ Airflow, Langfuse, ClickHouse; `embed` trỏ tới TEI CPU 384 chiều. Alias `embed`, tên service và cổng giữ nguyên để code không phải biết mình chạy bản nào.

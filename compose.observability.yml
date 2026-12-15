@@ -1,0 +1,10 @@
+# Chủ file: trưởng nhóm. Service dự kiến: prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker.
+# Mẫu một service và quy tắc (profile, mem_limit, healthcheck, cổng 127.0.0.1): docs/COMPOSE.md.
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services: {}
