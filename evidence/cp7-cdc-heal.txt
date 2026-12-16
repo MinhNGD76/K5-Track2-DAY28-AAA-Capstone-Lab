@@ -1,0 +1,52 @@
+# CP7 (#29/#30): CDC chết sau khi Postgres bị tạo lại, register-cdc tự chạy lại task, 2026-12-16 UTC, máy tích hợp
+# main 714f152 (đã có bản sửa provenance của make up) + cdc/register.sh. Docker Desktop 28.3.3 trên WSL2.
+
+## 1. Hiện tượng (09:08-09:14 UTC), make demo trước khi sửa
+Trước đó make up (còn lỗi provenance) đã tạo lại postgres hai lần, lúc 08:06 và 08:10 UTC.
+  Khách C-1125 (mid, Duyên hải Nam Trung Bộ): CRM 340,000,000 VND
+  ok   UPDATE đổi đúng 1 dòng  [[['C-1125'], ['UPDATE 1']]]
+  UPDATE crm.accounts: 340,000,000 -> 350,000,000 VND
+  RỚT  Gold có hạn mức mới và phiên bản tăng trong 300 giây  [Gold hiện tại: {'credit_vnd': 340000000, 'confirmed_total_vnd': 5987000000, 'open_requests': 0, 'gold_version': 9}]
+DEMO CHƯA ĐẠT: 1 kiểm tra rớt: Gold có hạn mức mới và phiên bản tăng trong 300 giây
+
+$ curl -s 127.0.0.1:28115/connectors?expand=status   ->   day28-postgres RUNNING ['FAILED']
+Trace của task 0:
+io.debezium.DebeziumException: Couldn't obtain encoding for database capstone
+	at io.debezium.connector.postgresql.connection.PostgresConnection.getDatabaseCharset(PostgresConnection.java:602)
+	at io.debezium.connector.postgresql.PostgresConnectorTask.start(PostgresConnectorTask.java:93)
+Kafka Connect không tự chạy lại task FAILED. register-cdc cũ chỉ PUT lại cùng cấu hình (thành công) nên make up vẫn báo 25/25.
+
+## 2. Sau khi sửa: make up trên đúng tình trạng hỏng ở trên (09:15:22 UTC)
+make up rc=0, wait-ready: 25/25 service sẵn sàng sau 5 giây
+Container bị tạo lại: register-cdc (image mới có register.sh), không container nào khác.
+$ docker compose logs register-cdc
+register-cdc-1  | register-cdc: đã PUT cấu hình
+register-cdc-1  | register-cdc: có FAILED (UNASSIGNED FAILED), chạy lại connector và task lỗi
+register-cdc-1  | register-cdc: connector RUNNING, task: RUNNING
+
+## 3. Thử tái hiện (09:15-09:18 UTC): không tái hiện được, task vẫn RUNNING
+- docker compose restart postgres, chờ 40 s -> connector RUNNING, task RUNNING (Debezium tự nối lại). make up rc 0.
+- docker compose up -d --force-recreate --no-deps postgres, chờ 45 s -> RUNNING, RUNNING. make up rc 0 trong 20 s.
+Lỗi ở mục 1 là race: task khởi động lại đúng lúc Postgres chưa nhận kết nối. Đường chữa đã kiểm ở mục 2 trên task FAILED thật.
+
+## 4. Lỗi kéo theo, CHƯA sửa (agent-api, ghi ở mục 10 báo cáo)
+Sau khi Postgres bị tạo lại, /chat trả HTTP 500: psycopg.errors.AdminShutdown: terminating connection due to administrator command.
+agent-api giữ một kết nối duy nhất (AsyncPostgresSaver.from_conn_string), /health không chạm DB nên vẫn healthy.
+Đã khôi phục bằng docker compose restart agent-api.
+
+## 5. make demo sau khi sửa (09:19-09:21 UTC)
+Demo end-to-end, 2026-12-16 09:20:19 UTC
+  Khách C-1072 (mid, Đồng bằng sông Cửu Long): CRM 1,350,000,000 VND
+  ok   UPDATE đổi đúng 1 dòng  [[['C-1072'], ['UPDATE 1']]]
+  UPDATE crm.accounts: 1,350,000,000 -> 1,360,000,000 VND
+  Sau 49 giây: hạn mức 1,360,000,000 VND, phiên bản 11 -> 12
+  ok   chat hoàn tất  [http=200 status=done]
+  Trả lời: **Khách hàng C-1072 (Công ty TNHH Dệt may Nam Thành)** - **Hạn mức tín dụng hiện tại (CRM):** 1.360.000.000 VND - **Doanh thu xác nhận (Gold):** 10.083.000.000 VND từ 9 đơn đã xác nhận - **Yêu cầu nâng hạn mức đang mở:** 0 Dữ liệu Gold lấy từ **gold_version 12**. Lineage cho thấy phiên bản này được publish lúc 2026-12-16 09:21:08 UTC (run_id c902aac2-6e5c-417e-bbde-5e19082da5da).
+  ok   nêu đúng hạn mức mới  [cần 1,360,000,000]
+  ok   nêu đúng doanh thu xác nhận  [cần 10,083,000,000]
+  ok   nêu đúng phiên bản Gold  [cần 12]
+  ok   ERP chưa có dòng nào trước khi duyệt
+  ok   ERP có đúng 1 dòng  [số dòng=1]
+  ok   số yêu cầu mở tăng đúng 1  [trước=0 sau=1 (có thể lệch nếu có thay đổi đồng thời)]
+  ok   có trace agent-chat cho phiên này  [3 trace: ['agent-chat']]
+DEMO ĐẠT: mọi kiểm tra đều khớp.
