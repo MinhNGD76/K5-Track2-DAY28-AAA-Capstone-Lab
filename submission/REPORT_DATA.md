@@ -45,6 +45,8 @@ Sau khi đồng bộ `main` tại `2fcf6f6`, bộ kiểm thử trực tiếp đ�
 
 ### Đối chiếu trên máy tích hợp
 
+Case 2 và Case 4 đều đạt trong cả ba lượt `make test` trên commit `46d4d93` ngày 15/12/2026 (UTC).
+
 - [Case 2](../tests/acceptance/cases/case02_gold_revenue_lineage.py) đối chiếu doanh thu Gold với SQL trên `erp.orders`. Agent gọi `query_gold` và `get_lineage`, trả đúng số tiền và phiên bản.
 - [Case 4](../tests/acceptance/cases/case04_credit_request.py) kiểm tra luồng duyệt qua chat. Trước khi duyệt, ERP chưa có dòng mới. Viewer duyệt nhận HTTP 403. Analyst duyệt thành công tạo đúng một dòng `submitted`. Khi analyst gửi lại cùng yêu cầu qua `/chat` trong một cuộc hội thoại mới, ERP vẫn chỉ có một dòng với mã ban đầu. Từ chối một yêu cầu khác không tạo dòng.
 
