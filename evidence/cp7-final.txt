@@ -1,0 +1,68 @@
+# CP7 kiểm cuối sau khi merge #71, #72: clone sạch main -> make up -> make verify -> make test x3 -> make up lần 2
+# 2026-12-16 09:38-09:53 UTC. Ubuntu 22.04 trên WSL2, Docker Desktop 28.3.3: 8 CPU, 11,7 GiB RAM.
+# git clone mới từ GitHub, main ab6cc56, không có .env và models/; chỉ chép .llm.env (chmod 600).
+# Project riêng COMPOSE_PROJECT_NAME=d28final, volume trống. Hệ cũ vin-day28 đã dừng. LLM thật qua LiteLLM.
+# Không có bước thủ công nào giữa các lệnh.
+
+## Thời gian từng bước
+  clone rc=0 6 s
+  make up rc=0 275 s
+  make verify (chưa có chat) rc=0 125 s
+  make test --runs 3 rc=0 426 s
+  make up lần 2 rc=0 10 s
+make up tự tải MiniLM (models/ trống) rồi build, kéo image, chờ: "wait-ready: 25/25 service sẵn sàng sau 104 giây".
+register-cdc (bản sửa #72): "connector RUNNING, task: RUNNING" ngay lần đầu.
+
+## make verify ngay sau make up, chưa có chat nào: rc 0
+  ok   15 panel (>= 12)
+  ok   mọi panel dùng datasource prometheus
+  --   Chat thành công 1 giờ (SLO 99%)      không có dữ liệu
+  --   Chat theo kết quả                    không có dữ liệu
+  --   Gọi tool theo tên                     không có dữ liệu
+  --   Tool bị từ chối theo vai trò      không có dữ liệu
+  --   Sandbox theo kết quả                 không có dữ liệu
+  --   A2A task theo kết quả                không có dữ liệu
+  ok   9/9 panel không phụ thuộc lưu lượng có dữ liệu; 6 panel đếm lưu lượng agent chưa có (chưa có chat nào trong 1 giờ qua). Chạy make test rồi make verify lại để kiểm đủ >= 12 panel
+(Lần chạy chính thức ngày 15/12 rớt ở đúng bước này, 9/15 < 12; đã sửa ở 058b352.)
+
+## make test ARGS="--runs 3": 10/10 cả 3 lần, 425 s
+--- lần chạy seed=1797414334, 2026-12-16 09:45:34 UTC
+--- lần chạy seed=1797414335, 2026-12-16 09:47:40 UTC
+--- lần chạy seed=1797414336, 2026-12-16 09:49:48 UTC
+Trung bình 10.0/10 (ngưỡng 8.0); case an toàn rớt: 0; kiểm sau chạy rớt: 0
+KẾT QUẢ: ĐẠT
+Chi tiết từng case: evidence/make-test-20261216-095240.txt
+
+## RAM ngay sau make test (docker stats --no-stream): 22 container, tổng 8.847 MiB (8,64 GiB)
+d28final-agent-api-1	140.5MiB / 512MiB
+d28final-airflow-1	542.8MiB / 1.172GiB
+d28final-airflow-scheduler-1	471.8MiB / 1.172GiB
+d28final-clickhouse-1	558.6MiB / 2GiB
+d28final-connect-1	269.8MiB / 1.27GiB
+d28final-grafana-1	256.2MiB / 512MiB
+d28final-kafka-1	343.3MiB / 1.172GiB
+d28final-langfuse-web-1	942.1MiB / 2GiB
+d28final-langfuse-worker-1	309.2MiB / 1GiB
+d28final-litellm-1	697.9MiB / 2GiB
+d28final-mcp-actions-1	53.66MiB / 384MiB
+d28final-mcp-data-1	66.17MiB / 384MiB
+d28final-mcp-knowledge-1	54.74MiB / 384MiB
+d28final-minio-1	269.3MiB / 800MiB
+d28final-pipeline-1	279.5MiB / 2GiB
+d28final-postgres-1	223.5MiB / 1GiB
+d28final-prometheus-1	103.2MiB / 512MiB
+d28final-qdrant-1	77.79MiB / 1GiB
+d28final-redis-1	20.23MiB / 256MiB
+d28final-research-agent-1	71.51MiB / 384MiB
+d28final-sandbox-runner-1	37.3MiB / 384MiB
+d28final-vllm-embedding-1	2.986GiB / 4GiB
+3 service chạy một lần (minio-init, litellm-init, register-cdc) đã thoát mã 0; 22 service running, không service nào khởi động lại.
+
+## make up lần 2 trên hệ đang chạy: rc 0, 10 s, 0 container bị tạo lại; wait-ready: 25/25 service sẵn sàng sau 3 giây
+
+## Quét bí mật
+Repo clone: grep trong SUBMISSION.md -> chỉ khớp chính dòng lệnh đó (SUBMISSION.md, evidence/cp7-integration-official.txt).
+Log mọi container của project (3761 KiB): so khớp 31 giá trị bí mật trong .env và .llm.env -> không có giá trị nào xuất hiện.
+
+## Ghi chú
+make verify ghi đè phần của nó trong evidence/cp1-litellm.txt, cp3-lakehouse.txt, cp4-gateway.txt trên bản clone (đã ghi ở mục 10 báo cáo).
