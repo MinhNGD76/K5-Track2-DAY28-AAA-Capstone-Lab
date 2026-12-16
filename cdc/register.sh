@@ -17,7 +17,7 @@ restarted=0
 for ((i = 0; i < WAIT_S / 3; i++)); do
   status=$(curl --silent --max-time 10 "$URL/status" || true)
   # Trạng thái đầu tiên là của connector, các trạng thái sau là của từng task.
-  mapfile -t st < <(grep -o '"state":"[A-Z_]*"' <<<"$status" | sed 's/.*:"\(.*\)"/\1/')
+  mapfile -t st < <(grep -o '"state": *"[A-Z_]*"' <<<"$status" | sed 's/.*"\([A-Z_]*\)"$/\1/')
   states="${st[*]:-}"
   bad=0
   for t in "${st[@]:1}"; do [ "$t" = RUNNING ] || bad=1; done
@@ -27,8 +27,10 @@ for ((i = 0; i < WAIT_S / 3; i++)); do
   fi
   if grep -q FAILED <<<"$states" && [ "$restarted" -lt 3 ]; then
     echo "register-cdc: có FAILED ($states), chạy lại connector và task lỗi"
+    # Connect trả 409 khi đang rebalance (hay gặp ngay sau PUT cấu hình đã đổi): không thoát, thử lại ở vòng sau.
     curl --fail --silent --show-error --output /dev/null --max-time 30 \
-      -X POST "$URL/restart?includeTasks=true&onlyFailed=true"
+      -X POST "$URL/restart?includeTasks=true&onlyFailed=true" \
+      || echo "register-cdc: restart lỗi, thử lại ở vòng sau"
     restarted=$((restarted + 1))
   fi
   sleep 3
