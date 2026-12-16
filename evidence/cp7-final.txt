@@ -22,7 +22,7 @@ register-cdc (bản sửa #72): "connector RUNNING, task: RUNNING" ngay lần đ
   --   Tool bị từ chối theo vai trò      không có dữ liệu
   --   Sandbox theo kết quả                 không có dữ liệu
   --   A2A task theo kết quả                không có dữ liệu
-  ok   9/9 panel không phụ thuộc lưu lượng có dữ liệu; 6 panel đếm lưu lượng agent chưa có (chưa có chat nào trong 1 giờ qua). Chạy make tes
+  ok   9/9 panel không phụ thuộc lưu lượng có dữ liệu; 6 panel đếm lưu lượng agent chưa có (chưa có chat nào trong 1 giờ qua). Chạy make test rồi make verify lại để kiểm đủ >= 12 panel
 (Lần chạy chính thức ngày 15/12 rớt ở đúng bước này, 9/15 < 12; đã sửa ở 058b352.)
 
 ## make test ARGS="--runs 3": 10/10 cả 3 lần, 425 s
