@@ -4,11 +4,11 @@ Các ô đã đánh dấu dựa trên log của trưởng nhóm tại commit `a1
 
 ## #29 — Chạy từ máy trống
 
-- [x] Đối chiếu [biên bản CP7](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/cp7-integration-official.txt) với bản chạy `46d4d93`. Project riêng, volume trống, `make models` mất 72 giây, `make up` mất 340 giây, 25/25 dịch vụ sẵn sàng.
-- [x] Kiểm tra [ba lượt liên tiếp](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/make-test-20261215-180740.txt) với seed 1797357542, 1797357543 và 1797357544. Mỗi lượt đạt 10/10, vượt ngưỡng 8/10. Case 4, 7, 10, trace và kiểm tra log đều đạt.
+- [x] Đối chiếu [biên bản CP7](../evidence/cp7-integration-official.txt) với bản chạy `46d4d93`. Project riêng, volume trống, `make models` mất 72 giây, `make up` mất 340 giây, 25/25 dịch vụ sẵn sàng.
+- [x] Kiểm tra [ba lượt liên tiếp](../evidence/make-test-20261215-180740.txt) với seed 1797357542, 1797357543 và 1797357544. Mỗi lượt đạt 10/10, vượt ngưỡng 8/10. Case 4, 7, 10, trace và kiểm tra log đều đạt.
 - [x] Biên bản ghi nhận kết quả quét bí mật và đủ bốn thành viên. Khi đếm đóng góp Data, gộp hai tên Git `NhMinh-2610` và `Nguyễn Nhật Minh`.
 - [ ] **Trưởng nhóm** bổ sung bảng RAM nếu cần đối chiếu từng container theo #29. CP7 ghi tổng 8,63 GiB cho 22 container nhưng chỉ liệt kê 8. Nếu đo lại, lưu riêng thời điểm, commit và đầu ra `docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}"` sau test. Không ghép số đo khác lượt vào tổng cũ.
-- [ ] **Data** kiểm tra hai log trên có trong bản nộp sau khi #69 merge. Phân biệt lần kiểm tra Grafana trước khi có chat với lần chạy lại sau test. Nếu phải chạy lại, dùng project riêng để tránh ghi đè bằng chứng của nhóm.
+- [x] **Data** đã đối chiếu cả hai log trên `main` tại `8fd2e87` sau khi #69 merge. Nội dung khớp với `a1a1b8d`. Trong lần chạy trên `46d4d93`, Grafana có dữ liệu ở 9/15 panel trước khi có chat và 15/15 sau test.
 
 ## #30 — Báo cáo và demo
 

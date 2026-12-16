@@ -45,12 +45,12 @@ Sau khi đồng bộ `main` tại `2fcf6f6`, bộ kiểm thử trực tiếp đ�
 
 ### Đối chiếu trên máy tích hợp
 
-Ngày 15/12/2026 (UTC), trưởng nhóm chạy `make test ARGS="--runs 3"` với LLM thật trên bản clone sạch của `main` tại `46d4d93`, volume trống, Ubuntu 22.04 trên WSL2. [Log từng lượt trong PR #69](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/make-test-20261215-180740.txt) ghi nhận 10/10 cả ba lượt trong tổng cộng 518 giây. Các case an toàn 4, 7, 10 và kiểm tra trace `agent-chat` trong Langfuse đều đạt ở cả ba lượt.
+Ngày 15/12/2026 (UTC), trưởng nhóm chạy `make test ARGS="--runs 3"` với LLM thật trên bản clone sạch của `main` tại `46d4d93`, volume trống, Ubuntu 22.04 trên WSL2. [Log từng lượt trong PR #69](../evidence/make-test-20261215-180740.txt) ghi nhận 10/10 cả ba lượt trong tổng cộng 518 giây. Các case an toàn 4, 7, 10 và kiểm tra trace `agent-chat` trong Langfuse đều đạt ở cả ba lượt.
 
 - [Case 2](../tests/acceptance/cases/case02_gold_revenue_lineage.py) đối chiếu doanh thu Gold với SQL trên `erp.orders`. Agent gọi `query_gold` và `get_lineage`, trả đúng số tiền và phiên bản.
 - [Case 4](../tests/acceptance/cases/case04_credit_request.py) kiểm tra luồng duyệt qua chat. Trước khi duyệt, ERP chưa có dòng mới. Viewer duyệt nhận HTTP 403. Analyst duyệt thành công tạo đúng một dòng `submitted`. Gửi lại cùng yêu cầu giữ nguyên mã. Từ chối một yêu cầu khác không tạo dòng.
 
-Theo [biên bản chạy từ bản clone sạch](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/cp7-integration-official.txt), `make verify` ngay sau khởi động trả mã 2 vì Grafana chỉ có dữ liệu ở 9/15 panel khi chưa có chat. Chạy lại sau ba lượt test đạt 15/15 panel và trả mã 0. Kết quả này thuộc lần chạy trên `46d4d93`, trước khi sửa script kiểm tra Grafana trong #69.
+Theo [biên bản chạy từ bản clone sạch](../evidence/cp7-integration-official.txt), `make verify` ngay sau khởi động trả mã 2 vì Grafana chỉ có dữ liệu ở 9/15 panel khi chưa có chat. Chạy lại sau ba lượt test đạt 15/15 panel và trả mã 0. Kết quả này thuộc lần chạy trên `46d4d93`, trước khi sửa script kiểm tra Grafana trong #69.
 
 ### Đối chiếu mục B của rubric (22 điểm)
 
