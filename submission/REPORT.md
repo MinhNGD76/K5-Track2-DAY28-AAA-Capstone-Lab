@@ -185,6 +185,12 @@ Chống injection có hai lớp: lời nhắc hệ thống dặn coi nội dung 
 
 Quy tắc được kiểm bằng `promtool test rules` ([slo_test.yaml](../observability/prometheus/slo_test.yaml)), gồm trường hợp nhàn rỗi không báo và trường hợp mọi lượt chat đều lỗi. Đã thử kích hoạt thật: dừng `qdrant` 75 giây thì `ScrapeDown` bật và `scripts/verify.d/20-slo` trả mã 1; bật lại thì hết cảnh báo ([cp6-obs.txt](../evidence/cp6-obs.txt)). Prometheus có 10/10 target up.
 
+Ảnh chụp lúc 08:03 UTC ngày 16/12, sau demo, `make test` và các bài kiểm ở mục 6: 10/10 target `UP`, cả 5 alert đã nạp từ `slo.yaml` và đều `INACTIVE` (không báo sai khi hệ đã nhàn rỗi trở lại).
+
+![Prometheus targets](img/prometheus-targets.png)
+
+![Prometheus alerts](img/prometheus-alerts.png)
+
 **Grafana:** dashboard `day28-overview` có 15 panel. Ảnh dưới chụp lúc 07:15 UTC ngày 16/12, sau demo và một lần `make test` (trục thời gian theo giờ Việt Nam, UTC+7). 14/15 panel có dữ liệu; panel "Tool bị từ chối theo vai trò" trống vì lỗi ghi ở mục 10. Lần chạy chính thức có 15/15 panel sau ba lượt test.
 
 ![Grafana day28-overview](img/grafana-day28-overview.png)
