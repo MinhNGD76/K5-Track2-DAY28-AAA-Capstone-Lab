@@ -7,7 +7,7 @@ SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help init-env models up up-lite test verify stop status logs clean
+.PHONY: help init-env models up up-lite test verify demo stop status logs clean
 
 help: ## Danh sách lệnh
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -19,11 +19,13 @@ models: ## Tải mô hình embedding vào ./models (một lần; script do Gatew
 	@if [ -x scripts/download-models ]; then scripts/download-models; \
 	else echo "make models: chưa có scripts/download-models (issue #7, Gateway/Tools)"; exit 1; fi
 
+# up: --build để sau git pull vẫn chạy đúng mã mới (image cũ trong cache không bị dùng lại); lớp đã có thì build gần
+# như tức thì. BUILDX_NO_DEFAULT_ATTESTATIONS: Docker Desktop gắn provenance có dấu thời gian vào mỗi lần build, ID image
+# đổi dù mọi layer lấy từ cache, nên compose tạo lại 11 container (cả postgres) mỗi lần make up. Tắt thì ID ổn định.
 up: init-env ## Dựng và chờ mọi service sẵn sàng (idempotent)
 	@scripts/check-compose
 	@if [ -x scripts/download-models ] && grep -qE '^COMPOSE_PROFILES=.*\bfull\b' .env && [ -z "$$(ls -A models 2>/dev/null)" ]; then $(MAKE) --no-print-directory models; fi
-	# --build: sau git pull vẫn chạy đúng mã mới (image cũ trong cache không bị dùng lại); lớp đã có thì build gần như tức thì.
-	docker compose up -d --build --remove-orphans
+	BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build --remove-orphans
 	@scripts/wait-ready
 
 up-lite: ## Như up, cho máy yếu (compose.dev-lite.yml, không Airflow/Langfuse)
@@ -33,6 +35,9 @@ up-lite: ## Như up, cho máy yếu (compose.dev-lite.yml, không Airflow/Langfu
 test: ## Bộ chấp nhận (issue #28)
 	@if [ -x tests/run ]; then tests/run $(ARGS); \
 	else echo "make test: chưa có tests/run (issue #28)"; exit 1; fi
+
+demo: ## Demo end-to-end: đổi CRM -> Gold -> hỏi -> duyệt -> trace (SỬA dữ liệu thật; ARGS="--pause")
+	@python3 scripts/demo $(ARGS)
 
 verify: ## Chạy lần lượt scripts/verify.d/* (mỗi người thêm script kiểm của mình)
 	@fail=0; for s in scripts/verify.d/*; do \
