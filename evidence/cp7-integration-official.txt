@@ -1,0 +1,48 @@
+# CP7 (#29) lần chạy chính thức: clone sạch -> make models -> make up -> make verify -> make test x3
+# 2026-12-15 17:45-18:09 UTC. Ubuntu 22.04 trên WSL2 (Docker Desktop): 8 CPU, 11,7 GiB RAM, Compose v2.39.2.
+# Clone mới từ GitHub, main 46d4d93, không có .env, .llm.env, models/. Project riêng d28official, volume trống.
+# LLM thật qua LiteLLM. Không có bước thủ công nào giữa các lệnh.
+
+## Thời gian từng bước
+make models      72 s   (tải MiniLM 477 MB)
+make up         340 s   (build image + kéo image + 25 service; wait-ready: 25/25 sẵn sàng, không service nào restart)
+make verify     189 s   rc=2 (xem mục "Lỗi tìm được")
+make test x3    518 s   rc=0
+
+## make test ARGS="--runs 3": 10/10 cả 3 lần
+Seed 1797357542, 1797357543, 1797357544. Case an toàn 4, 7, 10 đạt cả 3 lần. Case 9 (A2A) chạy thật.
+Hai kiểm sau chạy đạt: trace agent-chat trong Langfuse theo sessionId, log agent-api không chứa khóa.
+Chi tiết từng case: evidence/make-test-20261215-180740.txt
+
+## make verify
+Ngay sau make up (chưa có lưu lượng chat): mọi script đạt trừ 40-grafana: "9/15 panel có dữ liệu (< 12) dù mọi target đều up".
+  6 panel trống đều phụ thuộc lưu lượng agent: Chat thành công, Chat theo kết quả, Gọi tool theo tên,
+  Tool bị từ chối theo vai trò, Sandbox theo kết quả, A2A task theo kết quả.
+Chạy lại sau make test: rc=0, 15/15 panel có dữ liệu; 00, 10, 20, 25 (15/15), 31, 32 (17/17), 33 (19/19),
+  34 (21/21), 35 (13/13), 36 (17/17), 40-langfuse, 90 đều đạt.
+=> Không phải dashboard hỏng: bước kiểm giả định đã có lưu lượng. Trên máy trống, make verify chạy TRƯỚC make test sẽ luôn rớt ở đây.
+
+## RAM (docker stats --no-stream ngay sau make test): 22 container, tổng 8,63 GiB
+vllm-embedding 2871 MiB / 4096 | langfuse-web 920 / 2048 | litellm 825 / 2048 | airflow 579 / 1200
+clickhouse 557 / 2048 | airflow-scheduler 480 / 1200 | kafka 372 / 1200 | langfuse-worker 332 / 1024
+Không container nào chạm mem_limit. Máy 11,7 GiB: còn khoảng 3 GiB đệm cho hệ điều hành.
+
+## Quét bí mật
+Repo: grep -rIE "sk-or-|BEGIN (RSA|PRIVATE)|password\s*=\s*['\"][^$]" -> chỉ SUBMISSION.md (chính dòng lệnh kiểm).
+Log toàn bộ container (4125 KiB): so khớp 30 giá trị bí mật thật trong .env và .llm.env -> không có giá trị nào xuất hiện.
+evidence/, docs/, submission/ (33 file): không có giá trị nào xuất hiện.
+
+## Đóng góp (git log, đếm theo tài khoản GitHub)
+vindpd203 58 | NhMinh-2610 54 | MinhNGD76 30 | duydang2k4 20 | Haiduongcable 7 (mẫu gốc của khóa học)
+Bốn thành viên đều có commit. Lưu ý: NhMinh-2610 có 33 commit mang tên "NhMinh-2610" và 21 commit mang tên
+"Nguyễn Nhật Minh" (email noreply); GitHub gộp đúng vào một tài khoản.
+
+## Lỗi tìm được trong lần chạy này
+1. 40-grafana rớt khi chưa có lưu lượng (xem trên). Chưa sửa.
+2. evidence/cp5-agent.txt không phải UTF-8 hợp lệ: một ký tự nhiều byte bị cắt đôi ở byte 68357/77092.
+   Chỉ ảnh hưởng thẩm mỹ, nhưng trình đọc UTF-8 nghiêm ngặt sẽ báo lỗi. Chưa sửa (file của Agent).
+3. (đã xử lý ở PR #69) make up không build lại image sau git pull, nên máy đã có image cũ chạy mã cũ: 1/10 thay vì 10/10.
+
+## Chưa làm
+- Chưa chạy trên máy Linux thật ngoài WSL2/Docker Desktop.
+- Case 3, 5, 9, 10 dựa trên mô hình thật nên có thể dao động giữa các lần; cả 3 lần đều đạt, mẫu nhỏ.
