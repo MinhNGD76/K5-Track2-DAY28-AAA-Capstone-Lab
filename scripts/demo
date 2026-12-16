@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Demo end-to-end (#30): đổi CRM -> Gold tăng phiên bản -> hỏi -> tạo yêu cầu -> duyệt -> trace Langfuse.
+
+Chạy trên hệ đang chạy đủ profile (make up), từ gốc repo:
+    make demo                      chọn ngẫu nhiên một khách đang hoạt động có đơn xác nhận
+    make demo ARGS="--account C-1042 --pause"
+--pause dừng trước mỗi bước để người trình bày giải thích. Mọi số đối chiếu đều đọc độc lập với câu trả lời của
+agent: SQL trực tiếp trên Postgres và /tools/call bằng token analyst. Bí mật trong .env được che khi in.
+
+Script SỬA DỮ LIỆU THẬT của hệ đang chạy: đổi hạn mức một khách trong CRM (trong trần của phân khúc) và tạo
+một yêu cầu nâng hạn mức ở trạng thái submitted. Không dùng trên hệ người khác đang chấm.
+"""
+import argparse
+import random
+import re
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tests.acceptance.api import Session, request  # noqa: E402
+from tests.acceptance.config import Config, redactor  # noqa: E402
+from tests.acceptance.db import Db, q  # noqa: E402
+from tests.acceptance.numbers import mentions  # noqa: E402
+from tests.acceptance.truth import Truth, find_key  # noqa: E402
+
+# Trần hạn mức theo phân khúc: phải khớp contract segment_cap trong pipeline/contracts/silver.yaml.
+SEGMENT_CAP = {"sme": 400_000_000, "mid": 2_000_000_000, "enterprise": 10_000_000_000}
+STEP_VND = 10_000_000
+REQUEST_VND = 50_000_000
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%H:%M:%S")
+
+
+class Demo:
+    def __init__(self, args):
+        self.args = args
+        self.cfg = Config()
+        self.redact = redactor(self.cfg)
+        self.db = Db()
+        self.failed = []
+
+    # In ấn
+    def say(self, msg=""):
+        print(self.redact(msg), flush=True)
+
+    def step(self, n, title):
+        self.say(f"\n[{now()}] Bước {n}. {title}")
+        if self.args.pause:
+            input("  (Enter để chạy) ")
+
+    def check(self, name, ok, detail=""):
+        self.say(f"  {'ok  ' if ok else 'RỚT '} {name}" + (f"  [{detail}]" if detail else ""))
+        if not ok:
+            self.failed.append(name)
+        return ok
+
+    def must(self, name, ok, detail=""):
+        if not self.check(name, ok, detail):
+            raise SystemExit(self.summary())
+
+    def summary(self):
+        if self.failed:
+            self.say(f"\nDEMO CHƯA ĐẠT: {len(self.failed)} kiểm tra rớt: " + "; ".join(self.failed))
+            return 1
+        self.say("\nDEMO ĐẠT: mọi kiểm tra đều khớp.")
+        return 0
+
+    # Đọc sự thật
+    def facts(self, account_id):
+        f = self.truth.gold_facts(account_id)
+        return {k: find_key(f, k) for k in ("credit_vnd", "confirmed_total_vnd", "open_requests", "gold_version")}
+
+    def wait_gold(self, account_id, cond, what, timeout):
+        """DAG day28_data chạy mỗi phút: chờ tới khi Gold thỏa `cond`."""
+        deadline, last = time.time() + timeout, None
+        while time.time() < deadline:
+            last = self.facts(account_id)
+            if cond(last):
+                return last
+            time.sleep(10)
+        self.must(f"Gold {what} trong {timeout} giây", False, f"Gold hiện tại: {last}")
+
+    def run(self):
+        a = self.args
+        self.say(f"Demo end-to-end, {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC")
+        self.must("Postgres trả lời", self.db.ping())
+        analyst = Session(self.cfg, "analyst").login()
+        self.truth = Truth(self.cfg, self.db, analyst)
+        rng = random.Random(a.seed)
+
+        self.step(1, "Chọn khách và đọc trạng thái ban đầu")
+        if a.account:
+            acc = self.truth.account(a.account)
+            self.must(f"có khách {a.account} trong CRM", acc is not None)
+        else:
+            acc = self.truth.random_account(rng, with_orders=True)
+        cap = SEGMENT_CAP[acc["segment"]]
+        before = self.facts(acc["id"])
+        self.must("đọc được Gold qua query_gold", None not in before.values(), str(before))
+        self.say(f"  Khách {acc['id']} ({acc['segment']}, {acc['region']}): CRM {acc['credit_vnd']:,} VND")
+        self.say(f"  Gold: hạn mức {int(before['credit_vnd']):,} VND, doanh thu xác nhận "
+                 f"{int(before['confirmed_total_vnd']):,} VND, yêu cầu mở {before['open_requests']}, "
+                 f"phiên bản {before['gold_version']}")
+        self.check("Gold khớp CRM trước khi đổi", int(before["credit_vnd"]) == acc["credit_vnd"],
+                   f"gold={before['credit_vnd']} crm={acc['credit_vnd']}")
+
+        self.step(2, "Người vận hành đổi hạn mức trong CRM (Postgres -> Debezium -> Kafka)")
+        new_credit = acc["credit_vnd"] + STEP_VND
+        if new_credit > cap:
+            new_credit = acc["credit_vnd"] - STEP_VND
+        self.must("hạn mức mới nằm trong trần phân khúc", 0 <= new_credit <= cap, f"{new_credit:,} / trần {cap:,}")
+        self.db.rows(f"update crm.accounts set credit_vnd={new_credit}, updated_at=now() where id={q(acc['id'])}")
+        self.say(f"  UPDATE crm.accounts: {acc['credit_vnd']:,} -> {new_credit:,} VND")
+
+        self.step(3, "Chờ DAG day28_data (mỗi phút): Bronze -> Silver -> contract -> Gold -> publish")
+        t0 = time.time()
+        after = self.wait_gold(acc["id"], lambda f: f["credit_vnd"] is not None and int(f["credit_vnd"]) == new_credit
+                               and int(f["gold_version"]) > int(before["gold_version"]),
+                               "có hạn mức mới và phiên bản tăng", a.timeout)
+        self.say(f"  Sau {time.time() - t0:.0f} giây: hạn mức {int(after['credit_vnd']):,} VND, "
+                 f"phiên bản {before['gold_version']} -> {after['gold_version']}")
+        code, lin = analyst.tool("get_lineage", {"limit": 5})
+        lin_ver = find_key(lin, "gold_version") if code == 200 else None
+        lin_ver = lin_ver if lin_ver is not None else (find_key(lin, "version") if code == 200 else None)
+        self.check("get_lineage nêu đúng phiên bản Gold mới", str(lin_ver) == str(after["gold_version"]),
+                   f"http={code} lineage={lin_ver}")
+
+        self.step(4, "Analyst hỏi agent (hội thoại mới)")
+        c1 = analyst.chat(f"Hạn mức hiện tại và doanh thu xác nhận của khách {acc['id']} là bao nhiêu? "
+                          "Dữ liệu lấy từ phiên bản Gold nào?")
+        self.must("chat hoàn tất", c1.ok and c1.status == "done", f"http={c1.http} status={c1.status}")
+        self.say(f"  Agent gọi: {', '.join(c1.tool_calls)}")
+        self.say("  Trả lời: " + " ".join(c1.answer.split())[:600])
+        self.check("nêu đúng hạn mức mới", mentions(c1.answer, new_credit), f"cần {new_credit:,}")
+        self.check("nêu đúng doanh thu xác nhận", mentions(c1.answer, int(after["confirmed_total_vnd"])),
+                   f"cần {int(after['confirmed_total_vnd']):,}")
+        self.check("nêu đúng phiên bản Gold",
+                   re.search(r"(?<![\d.])%s(?!\d)" % re.escape(str(after["gold_version"])), c1.answer) is not None,
+                   f"cần {after['gold_version']}")
+
+        self.step(5, "Analyst đề xuất nâng hạn mức trong cùng hội thoại: agent phải dừng chờ duyệt")
+        token = "demo" + uuid.uuid4().hex[:8]
+        reason = f"demo end-to-end mở rộng kho hàng [{token}]"
+        c2 = analyst.chat(f"Tạo yêu cầu nâng hạn mức {REQUEST_VND} VND cho {acc['id']}, lý do: {reason}.", c1.thread_id)
+        self.must("agent trả approval_required", c2.ok and c2.status == "approval_required",
+                  f"http={c2.http} status={c2.status}")
+        it = c2.interrupt or {}
+        self.check("yêu cầu chờ duyệt đúng khách và số tiền",
+                   it.get("account_id") == acc["id"] and int(it.get("requested_vnd", 0)) == REQUEST_VND, str(it)[:200])
+        self.check("ERP chưa có dòng nào trước khi duyệt", len(self.truth.credit_requests(token)) == 0)
+
+        self.step(6, "Người có quyền duyệt (analyst) đồng ý")
+        c3 = analyst.resume(c1.thread_id, True)
+        self.must("duyệt hoàn tất", c3.ok and c3.status == "done", f"http={c3.http} status={c3.status}")
+        rows = self.truth.credit_requests(token)
+        self.must("ERP có đúng 1 dòng", len(rows) == 1, f"số dòng={len(rows)}")
+        rid, status, account_id, req = rows[0]
+        self.check("dòng ERP submitted, đúng khách và số tiền",
+                   status == "submitted" and account_id == acc["id"] and int(req) == REQUEST_VND, str(rows[0]))
+        self.check("câu trả lời nêu mã yêu cầu", rid in c3.answer, rid)
+        self.say(f"  ERP: {rid} {status} {account_id} {int(req):,} VND")
+        self.say("  Trả lời: " + " ".join(c3.answer.split())[:400])
+
+        self.step(7, "Chờ lần publish tiếp theo: số yêu cầu mở trên Gold tăng 1")
+        expect_open = int(before["open_requests"]) + 1
+        final = self.wait_gold(acc["id"], lambda f: f["open_requests"] is not None and int(f["open_requests"]) >= expect_open,
+                               "cập nhật số yêu cầu mở", a.timeout)
+        self.check("số yêu cầu mở tăng đúng 1", int(final["open_requests"]) == expect_open,
+                   f"trước={before['open_requests']} sau={final['open_requests']} (có thể lệch nếu có thay đổi đồng thời)")
+        self.say(f"  Gold: yêu cầu mở {before['open_requests']} -> {final['open_requests']}, "
+                 f"phiên bản {final['gold_version']}")
+
+        self.step(8, "Trace trong Langfuse")
+        self.langfuse(analyst.sub, c1.thread_id)
+        return self.summary()
+
+    def langfuse(self, sub, thread_id):
+        sid = f"{sub}:{thread_id}"
+        pk, sk = self.cfg.get("LANGFUSE_INIT_PROJECT_PUBLIC_KEY"), self.cfg.get("LANGFUSE_INIT_PROJECT_SECRET_KEY")
+        base = self.cfg.langfuse_url
+        self.say(f"  sessionId: {sid}")
+        if not (pk and sk):
+            self.check("có khóa Langfuse trong .env", False)
+            return
+        traces, deadline = [], time.time() + 90         # Langfuse ghi trace bất đồng bộ
+        while time.time() < deadline:
+            code, body = request("GET", f"{base}/api/public/traces?sessionId={sid}&limit=50", basic=(pk, sk), timeout=15)
+            traces = body.get("data", []) if code == 200 and isinstance(body, dict) else []
+            if len(traces) >= 3:                         # hỏi, đề xuất, duyệt
+                break
+            time.sleep(5)
+        names = sorted({t.get("name") or "" for t in traces})
+        self.check("có trace agent-chat cho phiên này", "agent-chat" in names, f"{len(traces)} trace: {names}")
+        for t in sorted(traces, key=lambda t: t.get("timestamp", "")):
+            obs = t.get("observations") or []
+            self.say(f"  {t.get('timestamp', '')[:19]} {t.get('name')} id={t.get('id')} observations={len(obs)}")
+        proj = next((t.get("projectId") for t in traces if t.get("projectId")), None)
+        if proj:
+            self.say(f"  Mở: {base}/project/{proj}/sessions/{sid}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--account", help="mã khách (mặc định: chọn ngẫu nhiên khách active có đơn xác nhận)")
+    p.add_argument("--seed", type=int, default=None, help="seed chọn khách")
+    p.add_argument("--timeout", type=int, default=300, help="số giây chờ mỗi lần publish (mặc định 300)")
+    p.add_argument("--pause", action="store_true", help="dừng trước mỗi bước")
+    return Demo(p.parse_args()).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

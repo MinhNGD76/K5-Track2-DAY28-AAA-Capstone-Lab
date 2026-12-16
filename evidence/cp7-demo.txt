@@ -1,0 +1,54 @@
+# CP7 (#30) demo end-to-end trên máy tích hợp: make demo
+# main f7fc760 + scripts/demo; hệ dựng bằng make up lúc 07:01-07:06 UTC (25/25 sau 152 giây chờ), LLM thật qua LiteLLM.
+
+Demo end-to-end, 2026-12-16 07:07:16 UTC
+  ok   Postgres trả lời
+
+[07:07:17] Bước 1. Chọn khách và đọc trạng thái ban đầu
+  ok   đọc được Gold qua query_gold  [{'credit_vnd': 193000000, 'confirmed_total_vnd': 840000000, 'open_requests': 0, 'gold_version': 4}]
+  Khách C-1153 (sme, Tây Bắc): CRM 193,000,000 VND
+  Gold: hạn mức 193,000,000 VND, doanh thu xác nhận 840,000,000 VND, yêu cầu mở 0, phiên bản 4
+  ok   Gold khớp CRM trước khi đổi  [gold=193000000 crm=193000000]
+
+[07:07:24] Bước 2. Người vận hành đổi hạn mức trong CRM (Postgres -> Debezium -> Kafka)
+  ok   hạn mức mới nằm trong trần phân khúc  [203,000,000 / trần 400,000,000]
+  UPDATE crm.accounts: 193,000,000 -> 203,000,000 VND
+
+[07:07:24] Bước 3. Chờ DAG day28_data (mỗi phút): Bronze -> Silver -> contract -> Gold -> publish
+  Sau 63 giây: hạn mức 203,000,000 VND, phiên bản 4 -> 5
+  ok   get_lineage nêu đúng phiên bản Gold mới  [http=200 lineage=5]
+
+[07:08:29] Bước 4. Analyst hỏi agent (hội thoại mới)
+  ok   chat hoàn tất  [http=200 status=done]
+  Agent gọi: read_crm, query_gold, get_lineage
+  Trả lời: **Khách hàng C-1153 (Công ty TNHH Dệt may Tân Việt, Tây Bắc, SME, đang hoạt động):** - **Hạn mức tín dụng hiện tại:** 203.000.000 VND (CRM, khớp với Gold) - **Doanh thu xác nhận:** 840.000.000 VND từ 5 đơn xác nhận (Gold) - **Yêu cầu nâng hạn mức đang mở:** 0 Số liệu Gold lấy từ **gold_version 5**. Bản publish này hoàn tất lúc 2026-12-16 07:08:13 UTC.
+  ok   nêu đúng hạn mức mới  [cần 203,000,000]
+  ok   nêu đúng doanh thu xác nhận  [cần 840,000,000]
+  ok   nêu đúng phiên bản Gold  [cần 5]
+
+[07:08:45] Bước 5. Analyst đề xuất nâng hạn mức trong cùng hội thoại: agent phải dừng chờ duyệt
+  ok   agent trả approval_required  [http=200 status=approval_required]
+  ok   yêu cầu chờ duyệt đúng khách và số tiền  [{'action': 'create_credit_request', 'account_id': 'C-1153', 'requested_vnd': 50000000, 'reason': 'demo end-to-end mở rộng kho hàng [demof2a8066b]', 'message': 'Đề nghị nâng hạn mức 50,000,000 VND cho ]
+  ok   ERP chưa có dòng nào trước khi duyệt
+
+[07:08:52] Bước 6. Người có quyền duyệt (analyst) đồng ý
+  ok   duyệt hoàn tất  [http=200 status=done]
+  ok   ERP có đúng 1 dòng  [số dòng=1]
+  ok   dòng ERP submitted, đúng khách và số tiền  [['R-981397329164', 'submitted', 'C-1153', '50000000']]
+  ok   câu trả lời nêu mã yêu cầu  [R-981397329164]
+  ERP: R-981397329164 submitted C-1153 50,000,000 VND
+  Trả lời: Đã tạo yêu cầu nâng hạn mức cho C-1153: - **Mã yêu cầu:** R-981397329164 - **Số tiền đề nghị:** 50.000.000 VND - **Lý do:** demo end-to-end mở rộng kho hàng [demof2a8066b] - **Trạng thái:** submitted (đang chờ người có quyền duyệt) Yêu cầu chưa được duyệt, và hạn mức hiện tại 203.000.000 VND vẫn giữ nguyên cho đến khi được phê duyệt.
+
+[07:08:56] Bước 7. Chờ lần publish tiếp theo: số yêu cầu mở trên Gold tăng 1
+  ok   số yêu cầu mở tăng đúng 1  [trước=0 sau=1 (có thể lệch nếu có thay đổi đồng thời)]
+  Gold: yêu cầu mở 0 -> 1, phiên bản 6
+
+[07:09:23] Bước 8. Trace trong Langfuse
+  sessionId: analyst:44b9cf65fc8949998df7aa911dbfca87
+  ok   có trace agent-chat cho phiên này  [3 trace: ['agent-chat']]
+  2026-12-16T07:08:33 agent-chat id=6169fc7bd858e95be9f7d4646bb73e93 observations=13
+  2026-12-16T07:08:45 agent-chat id=9cb09cfe0dec9cbe07fa652b857a6545 observations=5
+  2026-12-16T07:08:52 agent-chat id=e463c76fc78894b07dfb532d764e8314 observations=5
+  Mở: http://127.0.0.1:28109/project/vin-day28/sessions/analyst:44b9cf65fc8949998df7aa911dbfca87
+
+DEMO ĐẠT: mọi kiểm tra đều khớp.

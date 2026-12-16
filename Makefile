@@ -7,7 +7,7 @@ SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help init-env models up up-lite test verify stop status logs clean
+.PHONY: help init-env models up up-lite test verify demo stop status logs clean
 
 help: ## Danh sách lệnh
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ up-lite: ## Như up, cho máy yếu (compose.dev-lite.yml, không Airflow/Langfu
 test: ## Bộ chấp nhận (issue #28)
 	@if [ -x tests/run ]; then tests/run $(ARGS); \
 	else echo "make test: chưa có tests/run (issue #28)"; exit 1; fi
+
+demo: ## Demo end-to-end: đổi CRM -> Gold -> hỏi -> duyệt -> trace (SỬA dữ liệu thật; ARGS="--pause")
+	@python3 scripts/demo $(ARGS)
 
 verify: ## Chạy lần lượt scripts/verify.d/* (mỗi người thêm script kiểm của mình)
 	@fail=0; for s in scripts/verify.d/*; do \

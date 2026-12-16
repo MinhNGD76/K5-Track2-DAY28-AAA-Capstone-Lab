@@ -1,36 +1,84 @@
-# Capstone Day 28 · Trợ lý dữ liệu nội bộ (repo học viên)
+# Capstone Day 28 · Trợ lý dữ liệu nội bộ (nhóm 4 người)
 
-Nhóm 3–6 người dựng lại **toàn bộ** một nền tảng "trợ lý dữ liệu nội bộ" chạy bằng Docker Compose trên laptop, rồi nộp **link repo công khai** lên LMS.
+Trợ lý trả lời bằng tiếng Việt về khách hàng, đơn hàng, hạn mức tín dụng và chính sách nội bộ của một nhà phân phối thiết bị văn phòng. Trợ lý đề xuất nâng hạn mức nhưng chỉ ghi vào ERP sau khi người có quyền duyệt. Mọi số liệu đi qua dữ liệu thật (CRM/ERP -> CDC -> lakehouse Gold), có phân quyền, trace và metrics. Toàn bộ hệ chạy bằng Docker Compose trên một laptop.
 
-> Repo này **không chứa code chạy được**. Chỉ có đặc tả, pseudo code, hướng dẫn, bộ test chấp nhận (mô tả) và rubric. Compose, Dockerfile, SQL, Python, YAML cấu hình: nhóm tự viết.
-
-## Bài toán
-
-Một nhà phân phối thiết bị văn phòng cần trợ lý trả lời bằng tiếng Việt về khách hàng, đơn hàng, hạn mức tín dụng và chính sách nội bộ; được phép đề xuất **nâng hạn mức** nhưng chỉ ghi vào ERP sau khi người có quyền duyệt. Mọi câu trả lời phải đi qua dữ liệu thật của hệ thống (CRM/ERP -> CDC -> lakehouse Gold), có phân quyền, có vết (trace) và đo được (metrics).
-
-## Hệ thống cần dựng (22 container, ~9 GiB RAM đo thực tế)
-
-```
-Postgres(CRM,ERP) --Debezium--> Kafka --> Bronze -> Silver -> [contract] -> Gold -> publish   (Delta trên MinIO, Airflow điều phối)
-Tài liệu chính sách --> embed (LiteLLM -> vLLM embedding) --> Qdrant (lọc theo vai trò)
-Agent API (FastAPI + LangChain/LangGraph, nhớ hội thoại trong Postgres, duyệt người trước khi ghi)
-   -> LiteLLM gateway (alias `llm` -> nhà cung cấp mô hình của nhóm: OpenRouter, OpenAI, Anthropic...) -> 3 MCP server (data / knowledge / actions) -> Postgres, Gold, Qdrant
-   -> sandbox-runner (chạy Python lạ, không mạng) ; research-agent (A2A)
-Prometheus + Grafana (SLO) ; Langfuse (+ClickHouse, Redis) trace
-```
+Báo cáo: [submission/REPORT.md](submission/REPORT.md). Đặc tả gốc của khóa học: [docs/](docs/), [guides/PHASES.md](guides/PHASES.md), [tests/ACCEPTANCE.md](tests/ACCEPTANCE.md), [RUBRIC.md](RUBRIC.md).
 
 ![Tổng quan kiến trúc](assets/diagrams/overview.png)
 
-## Đọc theo thứ tự
+## Yêu cầu máy
 
-1. [guides/00-SETUP-LAPTOP.md](guides/00-SETUP-LAPTOP.md) : máy, Docker, API key mô hình của nhóm, chia vai
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SERVICES.md](docs/SERVICES.md) : kiến trúc, danh sách service, cổng, phiên bản
-3. [docs/DATA-SPEC.md](docs/DATA-SPEC.md), [docs/API-SPEC.md](docs/API-SPEC.md) : dữ liệu và hợp đồng API
-4. [guides/PHASES.md](guides/PHASES.md) : 7 chặng với checkpoint tự kiểm
-5. [pseudocode/](pseudocode/) : thuật toán từng thành phần (không phải code để chép)
-6. [tests/ACCEPTANCE.md](tests/ACCEPTANCE.md) : 10 case chấp nhận + cách giảng viên chấm
-7. [RUBRIC.md](RUBRIC.md), [SUBMISSION.md](SUBMISSION.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+- Linux, macOS hoặc Ubuntu trên WSL2. Docker Engine hoặc Docker Desktop có Compose v2, cấp cho Docker **từ 12 GiB RAM và 6 CPU**. Hệ đầy đủ dùng khoảng 9 GiB RAM.
+- Khoảng 25 GiB ổ trống cho image, mô hình embedding và volume.
+- `git`, `make`, `curl`, Python 3.9 trở lên (bộ test chỉ dùng thư viện chuẩn).
+- Một khóa API của nhà cung cấp mô hình có tool calling. Nhóm dùng `openrouter/anthropic/claude-haiku-5.5`; mọi nhà cung cấp LiteLLM hỗ trợ đều được.
 
-## Quy trình làm việc
+## Chạy từ máy trống (8 lệnh)
 
-Một người tạo repo công khai của nhóm từ repo này (Use this template / fork), mời các bạn còn lại. Mỗi vai một nhánh, hợp nhất bằng Pull Request có review chéo (lịch sử commit là bằng chứng đóng góp). Điền [TEAM.md](TEAM.md). Không commit bí mật (`.env`, khóa mô hình): repo công khai, lộ khóa là bị trừ điểm nặng và khóa bị thu hồi.
+```bash
+git clone https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab.git
+cd K5-Track2-DAY28-AAA-Capstone-Lab
+printf 'LLM_API_KEY=%s\nLLM_MODEL=%s\n' '<khóa của bạn>' 'openrouter/anthropic/claude-haiku-5.5' > .llm.env
+chmod 600 .llm.env
+make up          # sinh .env, tải mô hình embedding nếu thiếu, build, chờ 25/25 service (lần đầu ~7 phút)
+make test        # 10 case chấp nhận; ba lần liên tiếp: make test ARGS="--runs 3"
+make verify      # kiểm từng chặng (scripts/verify.d/*)
+make demo        # demo end-to-end, xem mục Demo bên dưới
+```
+
+`make up` gọi lại trên hệ đang chạy không làm hỏng gì. Đổi mô hình: sửa `LLM_MODEL` trong `.llm.env` rồi `make up`. Máy dưới 12 GiB: `make up-lite` (không Airflow, không Langfuse, embedding bằng TEI CPU), xem [docs/COMPOSE.md](docs/COMPOSE.md).
+
+`.env` do `make up` tự sinh với mật khẩu ngẫu nhiên, không commit. Mật khẩu đăng nhập các giao diện nằm trong `.env`, theo tên biến ở bảng dưới.
+
+## Bảng cổng
+
+Mọi cổng chỉ bind `127.0.0.1`. Postgres, Kafka, ClickHouse, Redis, vllm-embedding và sandbox-runner không publish ra host.
+
+| Cổng | Service | Dùng để | Đăng nhập |
+|---|---|---|---|
+| 28101 | agent-api | `/chat`, `/chat/resume`, `/tools/call`, `/health` | `POST /auth/login`, user `analyst` / `viewer`, mật khẩu `ANALYST_PASSWORD` / `VIEWER_PASSWORD` |
+| 28102 | airflow | DAG `day28_data` (mỗi phút), `day28_documents` (10 phút) | |
+| 28103 | minio | S3 API (bucket `lake`, `artifacts`, `langfuse`) | |
+| 28104 | minio | Console | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` |
+| 28105 | grafana | Dashboard `day28-overview` (15 panel) | `admin` / `GRAFANA_ADMIN_PASSWORD` |
+| 28106 | prometheus | Target, rule SLO, alert | |
+| 28107 | qdrant | Collection `docs` (có API key) | `QDRANT_API_KEY` |
+| 28108 | litellm | Gateway mô hình (`llm`, `embed`) và `/mcp` | `LITELLM_MASTER_KEY` |
+| 28109 | langfuse-web | Trace `agent-chat` theo `sessionId` | `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD` |
+| 28111 | research-agent | A2A (agent card, `message/send`) | |
+| 28112 | mcp-data | `read_crm`, `read_erp`, `query_gold`, `get_lineage` | JWT |
+| 28113 | mcp-knowledge | `search_documents`, `get_document` | JWT |
+| 28114 | mcp-actions | `create_credit_request` (idempotent) | JWT |
+| 28115 | connect | Debezium Connect REST | |
+| 28116 | pipeline | API các bước Bronze -> Publish, `/publication` | `PIPELINE_TOKEN` |
+
+Danh sách đầy đủ 25 service (22 chạy lâu dài, 3 chạy một lần rồi thoát), phiên bản image và giới hạn RAM: [docs/SERVICES.md](docs/SERVICES.md), [docs/COMPOSE.md](docs/COMPOSE.md).
+
+## Lệnh Makefile
+
+| Lệnh | Việc |
+|---|---|
+| `make up` / `make up-lite` | Dựng và chờ mọi service sẵn sàng |
+| `make test` | Bộ chấp nhận 10 case, kèm kiểm trace Langfuse và log không chứa khóa. `ARGS="--only 1,4 -v"`, `ARGS="--runs 3"` |
+| `make verify` | Chạy lần lượt `scripts/verify.d/*` |
+| `make demo` | Đổi hạn mức trong CRM -> chờ Gold tăng phiên bản -> analyst hỏi -> đề xuất nâng hạn mức -> duyệt -> đối chiếu ERP -> trace Langfuse. `ARGS="--pause"` dừng trước mỗi bước |
+| `make status`, `make logs S=<service>` | Trạng thái và log |
+| `make stop` | Dừng, giữ dữ liệu |
+| `make clean CONFIRM=1` | Xóa container và **mọi volume** |
+
+## Demo
+
+`make demo` sửa dữ liệu thật của hệ đang chạy: tăng hạn mức của một khách thêm 10 triệu đồng trong trần phân khúc và tạo một yêu cầu nâng hạn mức `submitted`. Mọi số đối chiếu đều đọc độc lập với câu trả lời của agent (SQL trực tiếp và `/tools/call`). Script in `sessionId` và đường dẫn tới phiên trong Langfuse. Kết quả một lần chạy: [evidence/cp7-demo.txt](evidence/cp7-demo.txt).
+
+Demo riêng phần dữ liệu (replay, delete, contract chặn publish, lineage) trên project Docker tạm: [docs/DATA-DEMO.md](docs/DATA-DEMO.md).
+
+## Thành viên và vai trò
+
+| Thành viên | GitHub | Vai chính | Review chéo PR của |
+|---|---|---|---|
+| Nguyễn Đình Minh (trưởng nhóm) | [MinhNGD76](https://github.com/MinhNGD76) | Platform, Observability, tích hợp: compose, `init-env`, Makefile, MinIO, Qdrant, Prometheus/SLO, Langfuse, bộ `make test`, báo cáo, demo | Data |
+| Nguyễn Nhật Minh | [NhMinh-2610](https://github.com/NhMinh-2610) | Data: Postgres và vai trò, bộ sinh dữ liệu, Kafka/Debezium, pipeline Bronze -> Publish, contract, lineage, Airflow | Agent |
+| Đặng Quang Duy | [duydang2k4](https://github.com/duydang2k4) | Gateway/Tools: vllm-embedding, LiteLLM, JWT, tài liệu -> Qdrant, 3 MCP server, LiteLLM `/mcp`, research-agent (A2A) | Trưởng nhóm |
+| Phạm Đức Vinh | [vindpd203](https://github.com/vindpd203) | Agent: tài liệu chính sách, agent-api, bộ nhớ, duyệt người, idempotency, sandbox, chống injection, Grafana dashboard | Gateway/Tools |
+
+Quy trình làm việc và phạm vi từng vai: [TEAM.md](TEAM.md). Giao ước chung (tên biến, công cụ, quyền): [docs/CONVENTIONS.md](docs/CONVENTIONS.md). Sự cố hay gặp: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

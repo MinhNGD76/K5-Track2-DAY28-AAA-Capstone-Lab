@@ -1,0 +1,58 @@
+# CP7 (#29, #30): RAM từng container, đo ngay sau make test (evidence/make-test-20261216-071244.txt, 10/10)
+# 2026-12-16 07:12:45 UTC, main f7fc760, máy tích hợp: Ubuntu 22.04 trên WSL2, Docker Desktop 28.3.3, 8 CPU, 11,7 GiB.
+# Hệ dựng bằng make up lúc 07:01-07:06 UTC trên volume cũ của project vin-day28, rồi chạy make demo (evidence/cp7-demo.txt) và make test.
+# agent-api 'Up About a minute' vì case 6 (memory_after_restart) khởi động lại container này.
+
+$ docker stats --no-stream --format "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"
+vin-day28-agent-api-1	151.9MiB / 512MiB	0.32%
+vin-day28-airflow-1	609.4MiB / 1.172GiB	0.19%
+vin-day28-airflow-scheduler-1	473.6MiB / 1.172GiB	2.90%
+vin-day28-clickhouse-1	575.3MiB / 2GiB	20.97%
+vin-day28-connect-1	236.6MiB / 1.27GiB	3.17%
+vin-day28-grafana-1	209.4MiB / 512MiB	0.36%
+vin-day28-kafka-1	308.4MiB / 1.172GiB	65.39%
+vin-day28-langfuse-web-1	871.4MiB / 2GiB	4.36%
+vin-day28-langfuse-worker-1	319.5MiB / 1GiB	1.97%
+vin-day28-litellm-1	784MiB / 2GiB	0.35%
+vin-day28-mcp-actions-1	38.72MiB / 384MiB	0.24%
+vin-day28-mcp-data-1	55.16MiB / 384MiB	0.27%
+vin-day28-mcp-knowledge-1	50.75MiB / 384MiB	0.41%
+vin-day28-minio-1	255.2MiB / 800MiB	5.78%
+vin-day28-pipeline-1	250.1MiB / 2GiB	0.98%
+vin-day28-postgres-1	193.7MiB / 1GiB	1.49%
+vin-day28-prometheus-1	93.7MiB / 512MiB	0.47%
+vin-day28-qdrant-1	86.81MiB / 1GiB	0.15%
+vin-day28-redis-1	22.62MiB / 256MiB	6.59%
+vin-day28-research-agent-1	60.8MiB / 384MiB	0.22%
+vin-day28-sandbox-runner-1	46.91MiB / 384MiB	17.80%
+vin-day28-vllm-embedding-1	2.869GiB / 4GiB	2.36%
+
+Tổng: 8632 MiB (8,43 GiB) cho 22 container chạy lâu dài; 3 service chạy một lần (litellm-init, minio-init, register-cdc) đã thoát mã 0.
+Không container nào chạm mem_limit; lớn nhất là vllm-embedding 2,87/4 GiB (72%).
+
+$ docker compose ps -a --format "{{.Service}}\t{{.State}}\t{{.Status}}"
+agent-api	running	Up About a minute (healthy)
+airflow	running	Up 11 minutes (healthy)
+airflow-scheduler	running	Up 8 minutes (healthy)
+clickhouse	running	Up 11 minutes (healthy)
+connect	running	Up 10 minutes (healthy)
+grafana	running	Up 11 minutes (healthy)
+kafka	running	Up 11 minutes (healthy)
+langfuse-web	running	Up 11 minutes (healthy)
+langfuse-worker	running	Up 11 minutes (healthy)
+litellm	running	Up 11 minutes (healthy)
+litellm-init	exited	Exited (0) 9 minutes ago
+mcp-actions	running	Up 11 minutes (healthy)
+mcp-data	running	Up 11 minutes (healthy)
+mcp-knowledge	running	Up 9 minutes (healthy)
+minio	running	Up 11 minutes (healthy)
+minio-init	exited	Exited (0) 11 minutes ago
+pipeline	running	Up 10 minutes (healthy)
+postgres	running	Up 11 minutes (healthy)
+prometheus	running	Up 11 minutes (healthy)
+qdrant	running	Up 11 minutes (healthy)
+redis	running	Up 11 minutes (healthy)
+register-cdc	exited	Exited (0) 9 minutes ago
+research-agent	running	Up 8 minutes (healthy)
+sandbox-runner	running	Up 11 minutes (healthy)
+vllm-embedding	running	Up 11 minutes (healthy)
