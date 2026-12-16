@@ -68,7 +68,7 @@ Danh sách đầy đủ 25 service (22 chạy lâu dài, 3 chạy một lần r�
 
 ## Demo
 
-`make demo` sửa dữ liệu thật của hệ đang chạy: tăng hạn mức của một khách thêm 10 triệu đồng trong trần phân khúc và tạo một yêu cầu nâng hạn mức `submitted`. Mọi số đối chiếu đều đọc độc lập với câu trả lời của agent (SQL trực tiếp và `/tools/call`). Script in `sessionId` và đường dẫn tới phiên trong Langfuse. Kết quả một lần chạy: [evidence/cp7-demo.txt](evidence/cp7-demo.txt).
+`make demo` sửa dữ liệu thật của hệ đang chạy: đổi hạn mức của một khách 10 triệu đồng (tăng, hoặc giảm nếu tăng sẽ vượt trần phân khúc) và tạo một yêu cầu nâng hạn mức `submitted`. Mọi số đối chiếu đều đọc độc lập với câu trả lời của agent (SQL trực tiếp và `/tools/call`). Script in `sessionId` và đường dẫn tới phiên trong Langfuse. Kết quả một lần chạy: [evidence/cp7-demo.txt](evidence/cp7-demo.txt).
 
 Demo riêng phần dữ liệu (replay, delete, contract chặn publish, lineage) trên project Docker tạm: [docs/DATA-DEMO.md](docs/DATA-DEMO.md).
 

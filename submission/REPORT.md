@@ -112,11 +112,14 @@ Quyền được kiểm ở **ba lớp độc lập**. Một lớp sai thì lớ
 |---|---|---|---|---|
 | `read_crm` | được | được | **từ chối** | viewer đọc được qua agent-api và qua LiteLLM; research bị mcp-data trả Forbidden |
 | `read_erp` | **từ chối** | được | **từ chối** | viewer bị chặn ở cả ba lớp: agent-api 403, LiteLLM -> mcp-data Forbidden, gọi thẳng mcp-data Forbidden |
-| `query_gold`, `get_lineage` | được | được | | mcp-data 17/17 |
+| `describe_dataset` | được | được | được | research đọc được 5 bộ dữ liệu (mcp-data) |
+| `query_gold`, `get_lineage` | được | được | từ chối | viewer đọc được Gold và lineage (mcp-data 17/17) |
 | `search_documents`, `get_document` | được, chỉ tài liệu `min_role = viewer` | thêm tài liệu analyst | ngang analyst | viewer không thấy `DOC-CREDIT-08` (analyst) kể cả khi tìm đúng tiêu đề; analyst không thấy `DOC-OPS-05` (admin); `get_document` cũng lọc theo vai trò |
 | `create_credit_request` | **từ chối** | được, sau khi người dùng duyệt | **từ chối** | viewer và research bị mcp-actions từ chối, 0 dòng mới trong ERP; viewer bị agent-api chặn trước đó |
-| `run_python` | được | được | | qua sandbox, kết quả đúng |
-| `ask_research_agent` | **từ chối** | được | | viewer 403 ở agent-api; analyst nhận câu trả lời kèm nguồn `DOC-CREDIT-01` |
+| `run_python` | được | được | từ chối | qua sandbox, kết quả đúng |
+| `ask_research_agent` | **từ chối** | được | từ chối | viewer 403 ở agent-api; analyst nhận câu trả lời kèm nguồn `DOC-CREDIT-01` |
+
+Cột research theo `TOOL_ROLES`. Với vai trò research, bài kiểm mới chạy thật các lời gọi `read_crm` (bị từ chối), `create_credit_request` (bị từ chối), `describe_dataset` và tìm tài liệu (được); các ô "từ chối" còn lại chưa có bài kiểm riêng.
 
 **JWT và khóa:**
 

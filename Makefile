@@ -19,12 +19,12 @@ models: ## Tải mô hình embedding vào ./models (một lần; script do Gatew
 	@if [ -x scripts/download-models ]; then scripts/download-models; \
 	else echo "make models: chưa có scripts/download-models (issue #7, Gateway/Tools)"; exit 1; fi
 
+# up: --build để sau git pull vẫn chạy đúng mã mới (image cũ trong cache không bị dùng lại); lớp đã có thì build gần
+# như tức thì. BUILDX_NO_DEFAULT_ATTESTATIONS: Docker Desktop gắn provenance có dấu thời gian vào mỗi lần build, ID image
+# đổi dù mọi layer lấy từ cache, nên compose tạo lại 11 container (cả postgres) mỗi lần make up. Tắt thì ID ổn định.
 up: init-env ## Dựng và chờ mọi service sẵn sàng (idempotent)
 	@scripts/check-compose
 	@if [ -x scripts/download-models ] && grep -qE '^COMPOSE_PROFILES=.*\bfull\b' .env && [ -z "$$(ls -A models 2>/dev/null)" ]; then $(MAKE) --no-print-directory models; fi
-	# --build: sau git pull vẫn chạy đúng mã mới (image cũ trong cache không bị dùng lại); lớp đã có thì build gần như tức thì.
-	# BUILDX_NO_DEFAULT_ATTESTATIONS: Docker Desktop gắn provenance có dấu thời gian vào mỗi lần build, ID image đổi
-	# dù mọi layer lấy từ cache, nên compose tạo lại 11 container (cả postgres) mỗi lần make up. Tắt thì ID ổn định.
 	BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build --remove-orphans
 	@scripts/wait-ready
 

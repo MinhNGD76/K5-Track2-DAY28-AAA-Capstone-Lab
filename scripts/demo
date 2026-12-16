@@ -116,7 +116,9 @@ class Demo:
         if new_credit > cap:
             new_credit = acc["credit_vnd"] - STEP_VND
         self.must("hạn mức mới nằm trong trần phân khúc", 0 <= new_credit <= cap, f"{new_credit:,} / trần {cap:,}")
-        self.db.rows(f"update crm.accounts set credit_vnd={new_credit}, updated_at=now() where id={q(acc['id'])}")
+        out = self.db.rows(f"update crm.accounts set credit_vnd={new_credit}, updated_at=now() "
+                           f"where id={q(acc['id'])} returning id")
+        self.must("UPDATE đổi đúng 1 dòng", out.count([acc["id"]]) == 1 and ["UPDATE 1"] in out, str(out))
         self.say(f"  UPDATE crm.accounts: {acc['credit_vnd']:,} -> {new_credit:,} VND")
 
         self.step(3, "Chờ DAG day28_data (mỗi phút): Bronze -> Silver -> contract -> Gold -> publish")
