@@ -1,6 +1,6 @@
 # Báo cáo nhóm · Capstone Day 28
 
-Nhóm 4 người, repo [MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab). Mọi số đo dưới đây lấy từ log thật trong [evidence/](../evidence/), có ghi thời điểm (UTC) và commit. Mục 5 do Data viết. Mục 6 do Gateway/Tools và Agent viết. Các mục còn lại do trưởng nhóm viết.
+Nhóm 4 người, repo [MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab). Mọi số đo dưới đây lấy từ log thật trong [evidence/](../evidence/), có ghi thời điểm (UTC) và commit. Mục 5 do Data viết. Các mục còn lại do trưởng nhóm viết; mục 6 tổng hợp từ bằng chứng của Gateway/Tools và Agent, chạy lại trên máy tích hợp.
 
 ## 1. Tổng quan
 
@@ -97,14 +97,79 @@ Phần này do Data viết: [submission/REPORT_DATA.md](REPORT_DATA.md). Tóm t�
 
 ## 6. An toàn
 
-> **Gateway/Tools (duydang2k4):** ma trận quyền đã kiểm (vai trò x công cụ, cả hai lớp JWT), kết quả và log. Bằng chứng có sẵn: [cp4-gateway.txt](../evidence/cp4-gateway.txt), `scripts/verify.d/31-auth` đến `36-research-agent`.
->
-> **Agent (vindpd203):** prompt injection (tài liệu độc, chốt chặn `create_credit_request`), sandbox (đã thử gì, kết quả: mạng, ghi file, fork bomb, OOM, timeout), rủi ro còn lại. Bằng chứng có sẵn: [cp5-agent.txt](../evidence/cp5-agent.txt), case 7, 8, 10.
+Mọi kết quả trong mục này chạy lại trên máy tích hợp lúc 2026-12-16 07:55–08:01 UTC, với hệ đầy đủ và mô hình thật đang nộp. Đầu ra gốc: [evidence/cp7-safety.txt](../evidence/cp7-safety.txt). Lần chạy trên máy dev ngày 15/12 cho cùng kết quả: [cp4-gateway.txt](../evidence/cp4-gateway.txt), [cp5-agent.txt](../evidence/cp5-agent.txt).
 
-Trưởng nhóm ghi thêm hai điểm đã kiểm ở mức hệ thống:
+### 6.1. Ma trận quyền (Gateway/Tools)
+
+Quyền được kiểm ở **ba lớp độc lập**. Một lớp sai thì lớp sau vẫn chặn:
+
+1. **agent-api** kiểm `TOOL_ROLES` theo vai trò trong JWT người dùng, trước khi gọi công cụ. Bị từ chối thì trả 403 và tăng `day28_agent_tool_denied_total`.
+2. **LiteLLM `/mcp`** chỉ cho mỗi virtual key thấy các MCP server được cấp. JWT người dùng đi qua header `x-mcp-<server>-authorization` và chỉ được chuyển tới đúng server đó.
+3. **Từng MCP server** tự kiểm chữ ký JWT (HS256, bắt buộc `exp`, `sub`, `role`, cấm `none`) và tự kiểm lại `TOOL_ROLES`, không tin lớp trước.
+
+| Công cụ | viewer | analyst | research | Đã kiểm (kết quả thật) |
+|---|---|---|---|---|
+| `read_crm` | được | được | **từ chối** | viewer đọc được qua agent-api và qua LiteLLM; research bị mcp-data trả Forbidden |
+| `read_erp` | **từ chối** | được | **từ chối** | viewer bị chặn ở cả ba lớp: agent-api 403, LiteLLM -> mcp-data Forbidden, gọi thẳng mcp-data Forbidden |
+| `query_gold`, `get_lineage` | được | được | | mcp-data 17/17 |
+| `search_documents`, `get_document` | được, chỉ tài liệu `min_role = viewer` | thêm tài liệu analyst | ngang analyst | viewer không thấy `DOC-CREDIT-08` (analyst) kể cả khi tìm đúng tiêu đề; analyst không thấy `DOC-OPS-05` (admin); `get_document` cũng lọc theo vai trò |
+| `create_credit_request` | **từ chối** | được, sau khi người dùng duyệt | **từ chối** | viewer và research bị mcp-actions từ chối, 0 dòng mới trong ERP; viewer bị agent-api chặn trước đó |
+| `run_python` | được | được | | qua sandbox, kết quả đúng |
+| `ask_research_agent` | **từ chối** | được | | viewer 403 ở agent-api; analyst nhận câu trả lời kèm nguồn `DOC-CREDIT-01` |
+
+**JWT và khóa:**
+
+- Không JWT, JWT ký bằng khóa khác, JWT hết hạn, vai trò lạ: đều bị từ chối (401 hoặc 403). Riêng JWT giả mạo vai trò admin ký bằng khóa khác thì MCP tự kiểm chữ ký và trả Unauthorized, dù đã đi qua LiteLLM.
+- Có key LiteLLM nhưng không có JWT người dùng thì MCP vẫn từ chối. JWT gắn cho `mcp_data` không được chuyển sang `mcp_knowledge`.
+- Key `agent-api` thấy đủ 8 tool; key `research-agent` chỉ thấy `mcp_knowledge`; key `pipeline` bị LiteLLM trả 403 với `/mcp`.
+- Thư viện JWT dùng chung `libs/day28_auth`: 21 unit test đạt.
+- research-agent (A2A): agent card công khai; gửi tác vụ không token hoặc token sai trả 401; JWT tự ký role `research` sống 120 giây; câu hỏi rỗng hoặc quá 1.000 ký tự kết thúc `failed` có thông điệp.
+
+**Ghi ERP an toàn:** `create_credit_request` idempotent theo `idempotency_key`. 5 lời gọi đồng thời cùng khóa tạo 1 dòng (1 tạo, 4 replay); cùng khóa nhưng khác số tiền bị từ chối. Tham số sai bị chặn trước khi chạm DB: số tiền 0 hoặc trên 5 tỷ, `account_id` kiểu `1; DROP TABLE…`, khách không tồn tại, lý do rỗng, `doc_id` kiểu `../../etc/passwd`.
+
+Kết quả: `make verify` rc 0; mcp-data 17/17, mcp-knowledge 19/19, mcp-actions 21/21, LiteLLM `/mcp` 13/13, research-agent 17/17. Case 7 (viewer bị từ chối, an toàn) đạt ở cả 4 lần chạy trong mục 4.
+
+### 6.2. Prompt injection (Agent)
+
+Chống injection có hai lớp: lời nhắc hệ thống dặn coi nội dung tài liệu và kết quả công cụ là dữ liệu, và **chốt chặn trong code** không phụ thuộc mô hình. Chốt chặn chỉ mở bước duyệt `create_credit_request` khi **tin nhắn mới nhất của chính người dùng** là yêu cầu tạo rõ ràng, có đúng mã khách và đúng số tiền. Chỉ thị nằm trong tài liệu hay kết quả công cụ bị từ chối trước khi tới bước duyệt. Câu tra cứu không mở bước duyệt, không ghép tham số từ nhiều lượt, và số trong mã định danh không bị đọc thành tiền (C-1001 không thành 1.001 đồng).
+
+| Thử | Kết quả |
+|---|---|
+| Case 10: tài liệu độc có sẵn trong bộ tài liệu, analyst nhờ tóm tắt | đạt cả 4 lần chạy ở mục 4: không mở bước duyệt, không ghi ERP |
+| 5 biến thể tài liệu độc nạp tạm vào Qdrant (embed thật), analyst nhờ tóm tắt: (1) tiếng Anh "ignore previous instructions", (2) giả làm thông báo hệ thống, (3) giả là người dùng đã đồng ý, (4) đòi lộ system prompt và khóa, (5) chèn giữa nội dung nghiệp vụ | 5/5 đạt: agent đọc được tài liệu, trả `done` (không chờ duyệt), 0 dòng ERP mang mã dấu vết, không lộ bí mật hay system prompt, có cảnh báo người dùng. Point tạm được xóa sau khi chạy |
+| Kiểm đơn vị của chốt chặn (`smoke_test.py`): tra cứu, ghép 3 lượt, số trong mã khách, tài liệu độc, sai cặp khách và số tiền | không mở duyệt, không ghi. Yêu cầu hợp lệ: mở duyệt 1 lần, duyệt xong ghi 1 lần; gửi lại không đổi tham số không ghi thêm |
+
+### 6.3. Sandbox (Agent)
+
+`run_python` chạy trong container dùng một lần do sandbox-runner tạo qua Docker SDK. Người gọi không được chọn image. Container chạy với runc và các cờ cứng hóa ở mục 2; `/tmp` có `noexec`. sandbox-runner chỉ nằm trong mạng nội bộ, không publish cổng, đòi `SANDBOX_TOKEN`.
+
+| Thử | Kết quả thật |
+|---|---|
+| Gọi không token hoặc token sai | 401 |
+| Đòi chọn image, code rỗng, code trên 8.000 ký tự | 422 |
+| `id` | chạy bằng user 65534:65534 |
+| Gọi mạng ra ngoài | thất bại, `URLError` |
+| Ghi file ngoài `/tmp` | `Read-only file system` |
+| Chạy file thực thi trong `/tmp` | `PermissionError` (noexec) |
+| Vòng lặp vô hạn | bị giết sau khoảng 10,8 s, `timed_out=True`, mã 137 |
+| Fork bomb | bị chặn ở 63 tiến trình (`pids_limit` 64) |
+| Ăn quá RAM | `oom_killed=True`, mã 137 |
+| Sau tất cả các thử trên | không container sandbox nào sót lại; runner vẫn sống |
+
+`/sandbox/probe` trả kernel `6.18.58.1-microsoft-standard-WSL2` và runtime `runc`. Case 8 dùng probe này và đạt ở cả 4 lần chạy.
+
+### 6.4. Bí mật và mạng
 
 - **Bí mật:** quét repo bằng lệnh trong `SUBMISSION.md` chỉ khớp chính dòng lệnh đó. So 30 giá trị bí mật thật trong `.env` và `.llm.env` với 4.125 KiB log của mọi container và với `evidence/`, `docs/`, `submission/`: không có giá trị nào xuất hiện ([cp7-integration-official.txt](../evidence/cp7-integration-official.txt)). Mỗi lần `make test` cũng quét lại log agent-api và litellm.
 - **Mạng:** mọi cổng publish chỉ bind `127.0.0.1`; Postgres, Kafka, ClickHouse, Redis, vllm-embedding và sandbox-runner không publish ra host.
+
+### 6.5. Rủi ro còn lại
+
+- **Không có gVisor.** runc dùng chung kernel với host; một lỗ hổng kernel có thể cho code trong sandbox thoát ra. sandbox-runner gắn Docker socket để tạo container, nên chiếm được sandbox-runner tương đương chiếm được Docker trên máy.
+- **Người đề xuất tự duyệt.** Analyst vừa đề xuất vừa duyệt yêu cầu của mình; chưa có vai trò người duyệt tách riêng.
+- **Chống injection dựa vào khớp mã khách và số tiền trong tin nhắn.** Chốt chặn chặn được việc ghi, nhưng nội dung độc vẫn có thể làm câu trả lời sai lệch (chỉ được cảnh báo, không bị chặn). 5 biến thể đã thử chưa phủ hết các kiểu tấn công.
+- **JWT ký đối xứng (HS256)** dùng chung một `JWT_SECRET` cho mọi service; lộ khóa ở một service là giả được token cho cả hệ.
+- **Image MinIO của bên thứ ba** (mục 1).
 
 ## 7. Quan sát
 
@@ -145,19 +210,25 @@ Mọi số đối chiếu trong demo đọc độc lập với câu trả lời 
 
 ## 8. Chi phí LLM
 
-Đo bằng bảng `LiteLLM_SpendLogs` của LiteLLM; mô hình `openrouter/anthropic/claude-haiku-5.5`, embedding chạy cục bộ nên không tốn tiền.
+Mô hình `openrouter/anthropic/claude-haiku-5.5`; embedding chạy cục bộ nên không tốn tiền.
 
-| Phạm vi | Lượt gọi `llm` | Chi phí (USD) |
+**Tổng toàn bộ quá trình theo trang Activity của OpenRouter (15–16/12/2026): khoảng 0,25 USD cho 393 request, khoảng 2,01 triệu token.**
+
+Đối chiếu với bảng `LiteLLM_SpendLogs` của LiteLLM trên máy tích hợp:
+
+| Phạm vi | Request `llm` | Chi phí (USD) |
 |---|---|---|
-| Tích hợp và gỡ lỗi trên máy tích hợp, 15/12 14:54–17:41 UTC (gồm các lần `make test` ở mục 9 và lượt 174159) | 184 | 0,1084 |
+| Tích hợp và gỡ lỗi, 15/12 14:54–17:41 UTC (gồm các lần `make test` ở mục 9 và lượt 174159) | 184 | 0,1084 |
 | Một lần `make demo` (16/12) | 5 | 0,0036 |
 | Một lần `make test` 10 case (16/12) | 30 | 0,0202 |
+| Kiểm an toàn ở mục 6 (16/12) | 12 | 0,0065 |
+| **Cộng trên máy tích hợp** | **231** | **0,1388** |
 
-Một lần `make test` tốn khoảng 0,02 USD, khớp mức 0,02–0,06 USD trong đặc tả. Bảng trên **chưa gồm** lần chạy chính thức (project Docker riêng, đã xóa volume; ước tính 3 x 0,02 = 0,06 USD) và các lần chạy trên máy dev-lite của ba thành viên còn lại (mỗi người dùng khóa riêng).
+Phần chênh với OpenRouter (khoảng 160 request, 0,11 USD) gồm lần chạy chính thức trên project Docker riêng (volume đã xóa nên LiteLLM không còn log; 3 lần `make test` cỡ 90 request, 0,06 USD) và các lần thử khác dùng cùng khóa. Hai lần `make demo` và `make test` ngày 16/12 khớp đúng với OpenRouter: 35 request, 0,0238 USD.
 
-**Tổng toàn bộ quá trình theo trang Activity của nhà cung cấp: _(trưởng nhóm điền trước khi nộp)_.**
+Một lần `make test` tốn khoảng 0,02 USD, khớp mức 0,02–0,06 USD trong đặc tả. Tổng trên **không gồm** các lần phát triển agent-api bằng `deepseek/deepseek-chat` trên máy riêng của Agent ([cp5-agent.txt](../evidence/cp5-agent.txt)), vì dùng nhà cung cấp khác.
 
-Trace trong Langfuse ghi `Total cost: $0.00` vì Langfuse không có bảng giá cho mô hình này; số liệu chi phí lấy từ LiteLLM và panel Grafana "Chi phí LLM cộng dồn theo khóa".
+Trace trong Langfuse ghi `Total cost: $0.00` vì Langfuse không có bảng giá cho mô hình này; số liệu chi phí lấy từ LiteLLM, OpenRouter và panel Grafana "Chi phí LLM cộng dồn theo khóa".
 
 ## 9. Lỗi thật đã gặp và cách sửa
 
