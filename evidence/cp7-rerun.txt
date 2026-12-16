@@ -1,0 +1,59 @@
+# CP7 (#30, rubric A 'chạy lại không hỏng'): gọi lại make up trên hệ đang chạy, 2026-12-16 UTC, máy tích hợp
+# Docker Desktop 28.3.3 (WSL2, image store containerd). main f7fc760 + commit của #30.
+
+## Trước khi sửa (08:06 UTC): make up lần nữa trên hệ 25/25 đang chạy -> rc 0, 177 s, nhưng TẠO LẠI 11 container
+Mọi layer build đều CACHED, nhưng mỗi lần build Docker Desktop gắn provenance attestation có dấu thời gian,
+nên ID image đổi và compose tạo lại container dùng image tự build (cả postgres). Không mất dữ liệu (volume giữ nguyên).
+ Container vin-day28-postgres-1  Recreate
+ Container vin-day28-sandbox-runner-1  Recreate
+ Container vin-day28-pipeline-1  Recreate
+ Container vin-day28-mcp-actions-1  Recreate
+ Container vin-day28-agent-api-1  Recreate
+ Container vin-day28-register-cdc-1  Recreate
+ Container vin-day28-mcp-knowledge-1  Recreate
+ Container vin-day28-mcp-data-1  Recreate
+ Container vin-day28-airflow-1  Recreate
+ Container vin-day28-research-agent-1  Recreate
+ Container vin-day28-airflow-scheduler-1  Recreate
+
+## Kiểm cách sửa: BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose build, hai lần liên tiếp -> ID image giống nhau
+postgres sha256:ceacd0eed7d15e5276b1476b7f4ad4b5e93142dcb6897ad437af9917b85de40a
+agent-api sha256:ea73e3ae1e2f9b24a55ee0a16382088a8711d616d4f6b729770cd45e95ebf9db
+pipeline sha256:daa2097f7e98ecbfd285e15ba31e2592759ec8722017aef3cc330c864a9fb171
+airflow sha256:d0799ef9b261265f43ed0837612d05c6e31ed2ca91cd3559d34ecb1cdb1a8268
+
+## Sau khi sửa Makefile: make up lần 1 tạo lại 11 container một lần (image mới không có attestation); make up lần 2:
+2026-12-16T08:12:56Z
+rc=0
+16 s
+Số container bị tạo lại: 0
+wait-ready: 25/25 service sẵn sàng sau 6 giây
+So sánh ID container và RestartCount trước/sau lần 2: chỉ 3 service khởi tạo chạy một lần (minio-init, litellm-init,
+register-cdc) chạy lại trong CHÍNH container cũ (cùng ID), đúng thiết kế idempotent. Mọi service khác giữ nguyên, restarts=0:
+agent-api 4075aa933381 restarts=0 started=2026-12-16T08:10:43.463872129Z
+airflow 60cc03f0bbce restarts=0 started=2026-12-16T08:10:43.478788353Z
+airflow-scheduler b0b0419baa3f restarts=0 started=2026-12-16T08:12:06.074221012Z
+clickhouse 3c3602d3c097 restarts=0 started=2026-12-16T07:01:34.980714154Z
+connect 7f45612941ac restarts=0 started=2026-12-16T07:02:21.898625459Z
+grafana cf3ab638a36e restarts=0 started=2026-12-16T07:01:42.158369144Z
+kafka f891c42b93d9 restarts=0 started=2026-12-16T07:01:34.933405171Z
+langfuse-web 0890ffc112c3 restarts=0 started=2026-12-16T07:01:44.110908693Z
+langfuse-worker 4e1c758f9c26 restarts=0 started=2026-12-16T07:01:41.791974906Z
+litellm 5f32e2b68db6 restarts=0 started=2026-12-16T07:01:41.642942151Z
+litellm-init fb5783fcdb18 restarts=0 started=2026-12-16T08:13:04.824217762Z
+mcp-actions 12aee945458b restarts=0 started=2026-12-16T08:10:43.424824263Z
+mcp-data 618a880c224c restarts=0 started=2026-12-16T08:10:43.440977716Z
+mcp-knowledge d08532f01dd5 restarts=0 started=2026-12-16T08:10:43.943854189Z
+minio c3d179c2aecc restarts=0 started=2026-12-16T07:01:35.260047696Z
+minio-init 9a923a722521 restarts=0 started=2026-12-16T08:13:04.307789031Z
+pipeline ce69a81992dd restarts=0 started=2026-12-16T08:10:43.48459571Z
+postgres cf2494c296ff restarts=0 started=2026-12-16T08:10:35.063632941Z
+prometheus a0d42340c601 restarts=0 started=2026-12-16T07:01:35.245997579Z
+qdrant 2338760cc869 restarts=0 started=2026-12-16T07:01:35.237847954Z
+redis 3be513042d62 restarts=0 started=2026-12-16T07:01:34.996772046Z
+register-cdc 4c2676d6c37a restarts=0 started=2026-12-16T08:13:04.770354423Z
+research-agent abf0c34577d0 restarts=0 started=2026-12-16T08:10:50.359904938Z
+sandbox-runner 038f592a7052 restarts=0 started=2026-12-16T08:10:35.059505785Z
+vllm-embedding 8563579d0898 restarts=0 started=2026-12-16T07:01:34.964834004Z
+
+## Sau đó make test: 10/10 trong 189 s (evidence/make-test-20261216-081644.txt)

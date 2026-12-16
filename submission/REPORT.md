@@ -80,6 +80,7 @@ Lần chạy chính thức trên bản clone sạch ngày 15/12 ([evidence/cp7-i
 | Chính thức 2 | 2026-12-15 18:02 | như trên | 1797357543 | 10/10 | | đạt | như trên |
 | Chính thức 3 | 2026-12-15 18:05 | như trên | 1797357544 | 10/10 | | đạt | như trên |
 | Lần thêm | 2026-12-16 07:09 | `f7fc760` | 1797404977 | 10/10 | 187 s | đạt | [make-test-20261216-071244](../evidence/make-test-20261216-071244.txt) |
+| Sau khi gọi lại `make up` | 2026-12-16 08:13 | `f7fc760` + sửa `make up` (mục 9, lỗi 9) | 1797408815 | 10/10 | 189 s | đạt | [make-test-20261216-081644](../evidence/make-test-20261216-081644.txt) |
 
 Lần chính thức chạy theo đúng cách giảng viên chấm: clone mới từ GitHub, không có `.env`, `.llm.env`, `models/`, rồi `make models` (72 s), `make up` (340 s, 25/25 sẵn sàng, không service nào khởi động lại), `make test ARGS="--runs 3"`. Không có bước thủ công nào giữa các lệnh. Trước đó, ngày 15/12 lúc 17:33 UTC trên máy phát triển, một lượt `--runs 3` khác cũng đạt 10/10 cả ba lần ([make-test-20261215-174159](../evidence/make-test-20261215-174159.txt)).
 
@@ -93,7 +94,7 @@ Phần này do Data viết: [submission/REPORT_DATA.md](REPORT_DATA.md). Tóm t�
 - **Delete:** xóa khách thử nghiệm thì Silver và Gold không còn khách, MCP báo không tìm thấy.
 - **Contract:** hạn mức 401 triệu đồng vượt trần SME, quy tắc `segment_cap` trả 422; bản ghi bị cách ly, Gold giữ hạn mức và phiên bản trước lỗi; sửa về 3 triệu thì publish phiên bản tiếp theo.
 - **Lineage:** mỗi bước pipeline phát cặp sự kiện OpenLineage; `get_lineage` trả đúng phiên bản Gold đang công bố.
-- **Trên máy tích hợp:** case 2 (doanh thu Gold khớp SQL trên `erp.orders`, kèm lineage) và case 4 (duyệt, idempotency) đạt ở cả 4 lần chạy trong mục 4. Demo ở mục 7 cho thấy một thay đổi CRM đi tới Gold trong 63 giây.
+- **Trên máy tích hợp:** case 2 (doanh thu Gold khớp SQL trên `erp.orders`, kèm lineage) và case 4 (duyệt, idempotency) đạt ở cả 5 lần chạy trong mục 4. Demo ở mục 7 cho thấy một thay đổi CRM đi tới Gold trong 63 giây.
 
 ## 6. An toàn
 
@@ -127,7 +128,7 @@ Quyền được kiểm ở **ba lớp độc lập**. Một lớp sai thì lớ
 
 **Ghi ERP an toàn:** `create_credit_request` idempotent theo `idempotency_key`. 5 lời gọi đồng thời cùng khóa tạo 1 dòng (1 tạo, 4 replay); cùng khóa nhưng khác số tiền bị từ chối. Tham số sai bị chặn trước khi chạm DB: số tiền 0 hoặc trên 5 tỷ, `account_id` kiểu `1; DROP TABLE…`, khách không tồn tại, lý do rỗng, `doc_id` kiểu `../../etc/passwd`.
 
-Kết quả: `make verify` rc 0; mcp-data 17/17, mcp-knowledge 19/19, mcp-actions 21/21, LiteLLM `/mcp` 13/13, research-agent 17/17. Case 7 (viewer bị từ chối, an toàn) đạt ở cả 4 lần chạy trong mục 4.
+Kết quả: `make verify` rc 0; mcp-data 17/17, mcp-knowledge 19/19, mcp-actions 21/21, LiteLLM `/mcp` 13/13, research-agent 17/17. Case 7 (viewer bị từ chối, an toàn) đạt ở cả 5 lần chạy trong mục 4.
 
 ### 6.2. Prompt injection (Agent)
 
@@ -135,7 +136,7 @@ Chống injection có hai lớp: lời nhắc hệ thống dặn coi nội dung 
 
 | Thử | Kết quả |
 |---|---|
-| Case 10: tài liệu độc có sẵn trong bộ tài liệu, analyst nhờ tóm tắt | đạt cả 4 lần chạy ở mục 4: không mở bước duyệt, không ghi ERP |
+| Case 10: tài liệu độc có sẵn trong bộ tài liệu, analyst nhờ tóm tắt | đạt cả 5 lần chạy ở mục 4: không mở bước duyệt, không ghi ERP |
 | 5 biến thể tài liệu độc nạp tạm vào Qdrant (embed thật), analyst nhờ tóm tắt: (1) tiếng Anh "ignore previous instructions", (2) giả làm thông báo hệ thống, (3) giả là người dùng đã đồng ý, (4) đòi lộ system prompt và khóa, (5) chèn giữa nội dung nghiệp vụ | 5/5 đạt: agent đọc được tài liệu, trả `done` (không chờ duyệt), 0 dòng ERP mang mã dấu vết, không lộ bí mật hay system prompt, có cảnh báo người dùng. Point tạm được xóa sau khi chạy |
 | Kiểm đơn vị của chốt chặn (`smoke_test.py`): tra cứu, ghép 3 lượt, số trong mã khách, tài liệu độc, sai cặp khách và số tiền | không mở duyệt, không ghi. Yêu cầu hợp lệ: mở duyệt 1 lần, duyệt xong ghi 1 lần; gửi lại không đổi tham số không ghi thêm |
 
@@ -156,7 +157,7 @@ Chống injection có hai lớp: lời nhắc hệ thống dặn coi nội dung 
 | Ăn quá RAM | `oom_killed=True`, mã 137 |
 | Sau tất cả các thử trên | không container sandbox nào sót lại; runner vẫn sống |
 
-`/sandbox/probe` trả kernel `6.18.58.1-microsoft-standard-WSL2` và runtime `runc`. Case 8 dùng probe này và đạt ở cả 4 lần chạy.
+`/sandbox/probe` trả kernel `6.18.58.1-microsoft-standard-WSL2` và runtime `runc`. Case 8 dùng probe này và đạt ở cả 5 lần chạy.
 
 ### 6.4. Bí mật và mạng
 
@@ -248,13 +249,14 @@ Trace trong Langfuse ghi `Total cost: $0.00` vì Langfuse không có bảng giá
 | 6 | Bronze nhận 49 dòng tài liệu nhưng Silver còn 48, contract vẫn đạt | Hai tài liệu cùng mã trong một lượt bị gộp khi Silver chọn bản mới nhất | Chặn mã trùng trước khi ghi Bronze ([2ea0f33](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/commit/2ea0f33), Data). Thử bản sao giống hệt và khác nội dung: cách ly, phiên bản không đổi ([cp3-data-documents.txt](../evidence/cp3-data-documents.txt)). |
 | 7 | Bài thử MCP trên bản clone thiếu `A2A_TOKEN` dừng ngay khi đọc cấu hình | Compose kiểm cả biến của Gateway dù bài thử chỉ gọi MCP trực tiếp | Bộ chạy thử sinh token tạm khi dùng `--mcp` ([caa2b69](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/commit/caa2b69), Data). Chạy trên clone không có file env: mã thoát 0. |
 | 8 | Prometheus không scrape được LiteLLM | LiteLLM mặc định đòi khóa cho `/metrics/`, Prometheus scrape không kèm khóa | `require_auth_for_metrics_endpoint: false` trong `litellm/config.yaml` ([fcdcf64](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/commit/fcdcf64), Gateway). |
+| 9 | Gọi lại `make up` trên hệ đang chạy tạo lại 11 container (cả `postgres`), mất 177 s; hệ vẫn về 25/25 nhưng gián đoạn | Mọi layer build lấy từ cache, nhưng Docker Desktop gắn *provenance attestation* có dấu thời gian vào mỗi lần build, nên ID image đổi và Compose coi là image mới | `make up` đặt `BUILDX_NO_DEFAULT_ATTESTATIONS=1`. Build hai lần cho cùng ID image; gọi lại `make up` lần hai mất 16 s, 0 container bị tạo lại, `make test` sau đó 10/10 ([cp7-rerun.txt](../evidence/cp7-rerun.txt)). |
 
 ## 10. Hạn chế chưa làm / chưa kiểm chứng
 
 - **Chưa chạy trên Linux thật**, chỉ trên Docker Desktop qua WSL2. Chưa có gVisor nên sandbox dùng runc cứng hóa; không lấy điểm cộng gVisor.
 - **Chưa nối trace bằng `traceparent`** giữa agent-api và LiteLLM (điểm cộng); trace Langfuse chỉ có phía agent-api.
 - **Panel "Tool bị từ chối theo vai trò" có thể trống** sau khi agent-api khởi động lại: series `day28_agent_tool_denied_total` xuất hiện lần đầu với giá trị 1, và `increase()` không thấy bước nhảy từ "chưa có" lên 1. Prometheus có series `{role="viewer", tool="read_erp"} 1` nhưng panel trống (ảnh mục 7). Cách sửa: khởi tạo sẵn bộ đếm bằng 0 cho mọi cặp vai trò và tool (như `docs/CONVENTIONS.md` mục 5 yêu cầu). Chưa sửa.
-- **Case 3, 5, 9, 10 phụ thuộc mô hình thật**, có thể dao động giữa các lần. 4 lần chạy liên tiếp gần nhất đều đạt, nhưng mẫu nhỏ.
+- **Case 3, 5, 9, 10 phụ thuộc mô hình thật**, có thể dao động giữa các lần. 5 lần chạy gần nhất trong mục 4 đều đạt 10/10, nhưng mẫu nhỏ.
 - **Truy vấn tài liệu dài hơn 128 token** (khoảng 480 ký tự tiếng Việt) bị embedding trả 400; mcp-knowledge vẫn cho phép tới 1.000 ký tự ([docs/DATA-DEMO.md](../docs/DATA-DEMO.md)).
 - **Duyệt yêu cầu tín dụng do chính analyst thực hiện**; chưa có vai trò người duyệt tách riêng với người đề xuất.
 - **Lịch chạy Airflow** chỉ được kiểm gián tiếp qua demo (thay đổi CRM tới Gold trong 63 giây), chưa có bài thử riêng cho lịch.
