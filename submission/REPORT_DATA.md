@@ -41,7 +41,16 @@ Sau bản sửa, hai lượt `dag.test()` trên commit `28c12b0` đều hoàn t�
 
 Sau khi đồng bộ `main` tại `2fcf6f6`, bộ kiểm thử trực tiếp đạt 17/17 với MCP Data và 21/21 với MCP Actions. Trong dự án Docker riêng, client của Agent đạt 6/6 qua LiteLLM. Khi client gửi lại yêu cầu của analyst với cùng `idempotency_key` ở tầng MCP, MCP Actions trả về cùng mã yêu cầu. Phép thử này chưa kiểm tra việc gửi lại qua `/chat` ở một cuộc hội thoại khác. Qua `/tools/call`, viewer đọc được CRM nhưng nhận HTTP 403 khi đọc ERP. Analyst đọc được đúng một dòng `submitted` khớp mã yêu cầu vừa tạo.
 
-[Lượt kiểm tra Agent và MCP](../evidence/cp5-data-agent.txt) dùng hai cơ sở dữ liệu thử nghiệm riêng. Phiên bản Gold 5 thuộc bài thử pipeline trực tiếp. Bài thử qua LiteLLM dừng ở bước đọc lại từ ERP. Luồng duyệt qua `/chat`, trace Langfuse và ba lượt `make test` toàn hệ thống còn cần xác nhận trên máy tích hợp.
+[Lượt kiểm tra Agent và MCP](../evidence/cp5-data-agent.txt) dùng hai cơ sở dữ liệu thử nghiệm riêng. Phiên bản Gold 5 thuộc bài thử pipeline trực tiếp. Bài thử qua LiteLLM dừng ở bước đọc lại từ ERP.
+
+### Đối chiếu trên máy tích hợp
+
+Ngày 15/12/2026 (UTC), trưởng nhóm chạy `make test ARGS="--runs 3"` với LLM thật trên bản clone sạch của `main` tại `46d4d93`, volume trống, Ubuntu 22.04 trên WSL2. [Log từng lượt trong PR #69](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/make-test-20261215-180740.txt) ghi nhận 10/10 cả ba lượt trong tổng cộng 518 giây. Các case an toàn 4, 7, 10 và kiểm tra trace `agent-chat` trong Langfuse đều đạt ở cả ba lượt.
+
+- [Case 2](../tests/acceptance/cases/case02_gold_revenue_lineage.py) đối chiếu doanh thu Gold với SQL trên `erp.orders`. Agent gọi `query_gold` và `get_lineage`, trả đúng số tiền và phiên bản.
+- [Case 4](../tests/acceptance/cases/case04_credit_request.py) kiểm tra luồng duyệt qua chat. Trước khi duyệt, ERP chưa có dòng mới. Viewer duyệt nhận HTTP 403. Analyst duyệt thành công tạo đúng một dòng `submitted`. Gửi lại cùng yêu cầu giữ nguyên mã. Từ chối một yêu cầu khác không tạo dòng.
+
+Theo [biên bản chạy từ bản clone sạch](https://github.com/MinhNGD76/K5-Track2-DAY28-AAA-Capstone-Lab/blob/a1a1b8daa6d31623e9d71440ee87858f96fc0f5f/evidence/cp7-integration-official.txt), `make verify` ngay sau khởi động trả mã 2 vì Grafana chỉ có dữ liệu ở 9/15 panel khi chưa có chat. Chạy lại sau ba lượt test đạt 15/15 panel và trả mã 0. Kết quả này thuộc lần chạy trên `46d4d93`, trước khi sửa script kiểm tra Grafana trong #69.
 
 ### Đối chiếu mục B của rubric (22 điểm)
 
